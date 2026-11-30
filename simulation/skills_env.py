@@ -304,7 +304,7 @@ class SkillsEnv(gym.Env):
             outcome='invalid_physics' if invalid else 'arm_failure';terminated=True;success=False
             winner=None if invalid or all(failures) or self.mode=='movement' else (1 if failures[0] else 0)
             parts['failure']=-self.curriculum.failure_cost if invalid or failures[0] else self.curriculum.failure_cost
-        truncated=bool(not terminated and self.data.time>=duration)
+        truncated=bool(not terminated and not getattr(self,'unlimited_rally',False) and self.data.time>=duration)
         if truncated:outcome='timeout'
         self.done=terminated or truncated
         obs=np.nan_to_num(self.observation(),nan=0,posinf=0,neginf=0)

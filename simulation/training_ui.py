@@ -46,10 +46,16 @@ class TrainingController:
   raise ValueError('No complete checkpoint yet')
  def state(self):
   with self.lock:
-   runs=[]
+   runs=[];model_sources=[]
    for path in sorted(self.root.iterdir()):
     if not path.is_dir() or path.is_symlink() or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}',path.name):continue
-    if (path/'mjx_run.json').exists():continue
+    if (path/'mjx_run.json').exists():
+     try:
+      from model_source import load_source
+      source,model=load_source(path)
+      model_sources.append({'name':path.name,'display_name':path.name+' (GPU/CPU model - new CPU run)','checkpoint':model.name})
+     except (ValueError,KeyError,OSError):pass
+     continue
     record={'name':path.name,'running':self.running(path)}
     try:
      state,folder=self.snapshot(path)
@@ -58,14 +64,14 @@ class TrainingController:
      try:record['display_name']=json.loads((path/'run_details.json').read_text(encoding='utf-8'))['display_name']
      except (OSError,ValueError,KeyError,TypeError):record['display_name']=path.name
     except (ValueError,KeyError,OSError,json.JSONDecodeError):record['status']='Starting or no checkpoint'
-    for file,key in [('pending_rewards.json','queued_rewards'),('applying_rewards.json','applying_rewards')]:
+    for file,key in [('pending_rewards.json','queued_rewards'),('applying_rewards.json','applying_rewards'),('league_game.json','league_game')]:
      try:record[key]=json.loads((path/file).read_text())
      except (OSError,ValueError):pass
     record['save_pending']=(path/'SAVE').exists()
     record['stop_pending']=(path/'STOP').exists()
     if path==self.owned_run and self.process is not None:record['exit_code']=self.process.poll()
     runs.append(record)
-   return {'runs':runs,'root':str(self.root),'cpu_count':min(32,os.cpu_count() or 1),'defaults':asdict(Curriculum()),'controls':{m:controls(m) for m in ('movement','selfplay','league')}}
+   return {'runs':runs,'model_sources':[r for r in runs if r.get('checkpoint')]+model_sources,'root':str(self.root),'cpu_count':min(32,os.cpu_count() or 1),'defaults':asdict(Curriculum()),'controls':{m:controls(m) for m in ('movement','selfplay','league')}}
  def _logs(self,process,path):
   log=path.with_name(path.name+'.trainer.log')
   with process.stdout:
@@ -104,7 +110,10 @@ class TrainingController:
     if data.get('fast_servo',True):args+=['--servo-profile','nameplate']
     initial=data.get('initial_run')
     if initial:
-     initial_path=self.path(initial);source,_=self.snapshot(initial_path)
+     initial_path=self.path(initial)
+     from model_source import load_source
+     if self.running(initial_path):raise ValueError('Stop and save the source run before copying its model')
+     source,_=load_source(initial_path)
      if not compatible_schema(source['schema']):raise ValueError('Incompatible initial model')
      physical=configs/(name+'.settings.json');atomic_json(physical,source['settings'])
      args+=['--initial-run',str(initial_path),'--config',str(physical)]
@@ -155,7 +164,7 @@ class TrainingController:
      z.writestr(name+'/CURRENT.json',json.dumps({'snapshot':folder.name}))
      for p in folder.iterdir():
       if p.is_file():z.write(p,name+'/'+folder.name+'/'+p.name)
-     for filename in ['events.jsonl','events.previous.jsonl','run_details.json']:
+     for filename in ['events.jsonl','events.previous.jsonl','run_details.json','league_game.json']:
       if (path/filename).exists():z.write(path/filename,name+'/'+filename)
     return buffer.getvalue()
    except FileNotFoundError:

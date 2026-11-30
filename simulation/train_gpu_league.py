@@ -105,6 +105,10 @@ def main():
                     round=0,phase='train',seed=args.seed,candidates=2 if args.mode=='selfplay' else args.candidates,steps_per_round=args.steps_per_round,match_rallies=args.match_rallies,
                     num_envs=args.num_envs or 16,cpu_envs=args.cpu_envs or 0,total_steps=0,history=['history_000000'],champion_id=0,candidate_steps={},evaluation=[],champion_name=hero(0),hero_serial=0,names={'champion':hero(0),'history_000000':hero(0)},recent_champions=[])
                 models={'champion':champ,'history_000000':champ}
+            if state.get('mode')=='league' and state.get('league_rules')!='goals-first-to-7-v1':
+                # Re-evaluate old rally-count matches under one consistent scoring rule.
+                state['evaluation']=[]
+                state['league_rules']='goals-first-to-7-v1'
             state['schema']=SCHEMA
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs'];state['cpu_envs']=args.cpu_envs if args.cpu_envs is not None else state['cpu_envs']
             if not 1<=state['num_envs']<=256 or not 0<=state['cpu_envs']<=min(32,os.cpu_count() or 1):p.error('Invalid GPU/CPU world counts')
@@ -123,7 +127,7 @@ def main():
             gpu=MJXMovement(state['num_envs'],args.device,state['seed'],settings,mode='game');env=gpu
             for e in gpu.envs:e.set_curriculum(curr)
             if state['cpu_envs']:env=HybridMovement(gpu,state['cpu_envs'],settings,curr,state['seed'])
-            arena=MJXMovement(min(8,state['match_rallies']),args.device,state['seed'],settings,mode='game')
+            arena=MJXMovement(1 if state['mode']=='league' else min(8,state['match_rallies']),args.device,state['seed'],settings,mode='game')
             for e in arena.envs:e.set_curriculum(curr)
             start_round=state['round'];last_live=[0.]
             class Callback(BaseCallback):
@@ -163,7 +167,17 @@ def main():
                     history=state['history'] if state['mode']=='league' else []
                     pairs=schedule(keys,history)
                     for index in range(len(state['evaluation']),len(pairs)):
-                        a,b=pairs[index];result=evaluate(arena,models[a],models[b],state['seed']+state['round']*997,state['match_rallies'],stop)
+                        a,b=pairs[index]
+                        if state['mode']=='league':
+                            from league_game import gpu_game
+                            def game_live():
+                                if (run/'WATCH').exists() and time.monotonic()-last_live[0]>.2:
+                                    last_live[0]=time.monotonic();e=arena.envs[0]
+                                    with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([e.data.qpos.copy()]),qvel=np.array([e.data.qvel.copy()]),target=np.array([e.target.copy()]),labels=np.array(['League game']),updated=time.time())
+                                    os.replace(run/'live.pending',run/'live.npz')
+                            result=gpu_game(arena,models[a],models[b],state['seed']+state['round']*997,run/'league_game.json',f"{state['round']}:{index}",[a,b],stop,game_live)
+                        else:
+                            result=evaluate(arena,models[a],models[b],state['seed']+state['round']*997,state['match_rallies'],stop)
                         if result is None:break
                         state['evaluation'].append({'pair':[a,b],**result});publish();print(f'Match {a} {result["scores"]} {b}',flush=True)
                     if stop():break

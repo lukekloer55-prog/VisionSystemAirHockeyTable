@@ -26,6 +26,7 @@ def state(c):
                         if journal.returncode==0:row['log']=journal.stdout
                     except (OSError,subprocess.TimeoutExpired):pass
             if c.owned_run==path and c.process is not None and not row['running']:row['exit_code']=c.process.poll()
+            if (path/'league_game.json').exists():row['league_game']=json.loads((path/'league_game.json').read_text())
             runs.append(row)
         except (ValueError,OSError):continue
     pending=getattr(c,'gpu_launch',None)
@@ -110,7 +111,7 @@ def export(c,name):
             _,folder=Store(path).load();z.write(path/'CURRENT.json',path.name+'/CURRENT.json')
             for f in folder.iterdir():
                 if f.is_file():z.write(f,path.name+'/'+folder.name+'/'+f.name)
-        for name in ('latest.zip','mjx_run.json','progress.json','curriculum.json'):
+        for name in ('latest.zip','mjx_run.json','progress.json','curriculum.json','league_game.json'):
             p=path/name
             if p.exists():z.write(p,path.name+'/'+name)
     return b.getvalue()

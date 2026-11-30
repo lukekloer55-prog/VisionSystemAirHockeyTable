@@ -16,6 +16,13 @@ class TestWorlds(DummyVecEnv):
   def make():
    e=SkillsEnv(mode,settings);apply_proxy(e);return e
   super().__init__([make for _ in range(count)])
+ def step_wait(self):
+  obs,rewards,dones,infos=super().step_wait()
+  # Script scored goals only in evaluation; random untrained policies may never score.
+  if getattr(self.envs[0],'unlimited_rally',False):
+   dones[:]=True
+   infos=[{**i,'outcome':'goal','winner':0} for i in infos]
+  return obs,rewards,dones,infos
  def set_pool(self,paths):self.pool=[PPO.load(p,device='cpu') for p in paths]
  def step_async(self,actions):
   if self.pool:

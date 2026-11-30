@@ -71,7 +71,11 @@ def schedule(candidates,history):
 def promotion(candidates,history,results,rallies):
     players=['champion',*candidates];points={k:0. for k in players};historic={k:0. for k in players};head={}
     for result in results:
-        a,b=result['pair'];sa,sb=result['scores'];draw=(rallies-sa-sb)/2
+        a,b=result['pair'];sa,sb=result['scores']
+        if result.get('goals_to_win'):
+            sa,sb=(1.,0.) if result['winner']==0 else (0.,1.)
+            draw=0.
+        else:draw=(rallies-sa-sb)/2
         if a in points:points[a]+=sa+draw
         if b in points:points[b]+=sb+draw
         if b in history:historic[a]+=sa+draw
@@ -171,12 +175,17 @@ def main():
                            total_steps=0,history=['history_000000'],champion_id=0,candidate_steps={},evaluation=[])
                 env=SkillsEnv('game',settings,curr)
                 if args.initial_run:
-                    source,source_folder=Store(args.initial_run).load()
+                    from model_source import load_source
+                    source,source_model=load_source(args.initial_run)
                     if not compatible_schema(source['schema']) or source['geometry']!=geometry or not __import__('servo_profile').compatible_physics(source['settings'],state['settings'],args.servo_profile=='nameplate'):p.error('Initial model geometry/schema/settings differs')
-                    champion=PPO.load(source_folder/'champion.zip',device='cpu')
+                    champion=PPO.load(source_model,device='cpu')
                     state['lineage']=[*source.get('lineage',[]),{'run':args.initial_run.name,'mode':source['mode'],'steps':source.get('total_steps',0)}]
                 else:champion=PPO('MlpPolicy',env,device='cpu',seed=args.seed,n_steps=256,batch_size=64,n_epochs=5,learning_rate=3e-4,gamma=settings.gamma,policy_kwargs={'net_arch':[64,64]})
                 models={'champion':champion,'history_000000':champion}
+            if state.get('mode')=='league' and state.get('league_rules')!='goals-first-to-7-v1':
+                # Re-evaluate old rally-count matches under one consistent scoring rule.
+                state['evaluation']=[]
+                state['league_rules']='goals-first-to-7-v1'
             state['schema']=SCHEMA
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs']
             if not 2<=state['candidates']<=8 or not state['candidates']<=state['num_envs']<=32 or state['num_envs']%state['candidates']:p.error('Use 2..8 candidates and a total worker budget <=32 divisible by candidates')
@@ -205,7 +214,8 @@ def main():
                     pairs=schedule(keys,state['history'])
                     for index in range(len(state['evaluation']),len(pairs)):
                         a,b=pairs[index]
-                        result=play_match(env,models[a],models[b],state['seed']+state['round']*997,state['match_rallies'],stop,args.render)
+                        from league_game import cpu_game
+                        result=cpu_game(env,models[a],models[b],state['seed']+state['round']*997,run/'league_game.json',f"{state['round']}:{index}",[a,b],stop,args.render)
                         if result is None:stopped[0]=True;break
                         state['evaluation'].append({'pair':[a,b],**result});folder=store.save(state,models)
                         print(f"Evaluation {index+1}/{len(pairs)}: {a} {result['scores']} {b}",flush=True)

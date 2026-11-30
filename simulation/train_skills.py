@@ -127,7 +127,9 @@ def main():
     if not np.isfinite(args.render_speed) or args.render_speed<=0:p.error('render-speed must be finite and positive')
     if args.resume and (args.initial_model or args.initial_run or args.config or args.curriculum):p.error('Resume restores saved configuration; omit config/curriculum/initial-model')
     if args.initial_run and args.initial_model:p.error('Choose initial-run or initial-model, not both')
-    if args.initial_run:args.initial_model=Store(args.initial_run).load()[1]/'champion.zip'
+    if args.initial_run:
+        from model_source import load_source
+        initial_source,args.initial_model=load_source(args.initial_run)
     import torch
     from policy_compat import PPO
     from stable_baselines3.common.callbacks import BaseCallback
@@ -189,11 +191,11 @@ def main():
             else:
                 if args.initial_model:
                     initial_state=args.initial_model.parent/'state.json'
-                    if not initial_state.exists():p.error('initial-model needs its adjacent state.json from this trainer')
-                    source=json.loads(initial_state.read_text())
+                    if not args.initial_run and not initial_state.exists():p.error('initial-model needs its adjacent state.json from this trainer')
+                    source=initial_source if args.initial_run else json.loads(initial_state.read_text())
                     if not compatible_schema(source['schema']) or source['geometry']!=geometry or not __import__('servo_profile').compatible_physics(source['settings'],settings,args.servo_profile=='nameplate'):p.error('Initial model geometry/schema/physical settings do not match')
                     models['champion']=PPO.load(args.initial_model,env=train_env,device='cpu')
-                    source_run=args.initial_model.parent.parent
+                    source_run=args.initial_run if args.initial_run else args.initial_model.parent.parent
                     try:source_label=json.loads((source_run/'run_details.json').read_text(encoding='utf-8'))['display_name']
                     except (OSError,ValueError,KeyError,TypeError):source_label=source_run.name
                     state['lineage']=[*source.get('lineage',[]),{'run':source_run.name,'display_name':source_label,'mode':source['mode'],'checkpoint':args.initial_model.parent.name,'steps':source.get('total_steps',0)}]
