@@ -9,7 +9,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         from mjx_movement import MJXMovement
         import numpy as np
-        v=MJXMovement(2,args.device);o=v.reset();assert o.shape==(2,24)
+        v=MJXMovement(2,args.device);o=v.reset();assert o.shape==(2,36)
         o,r,d,i=v.step(np.zeros((2,2)));assert np.isfinite(o).all() and np.isfinite(r).all()
         print('PASS batched movement:',o.shape,r,d,flush=True)
         for e in v.envs:e.curriculum.movement_seconds=.02

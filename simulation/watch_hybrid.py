@@ -26,14 +26,14 @@ def main():
                     while len(envs)<len(frames['qpos']):create()
                     for i,e in enumerate(envs):
                         if i>=len(frames['qpos']):break
-                        e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.data.mocap_pos[0]=[*frames['target'][i],.025];mujoco.mj_forward(e.model,e.data)
+                        e._advice_cache={};e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.data.mocap_pos[0]=[*frames['target'][i],.025];mujoco.mj_forward(e.model,e.data)
                 for i,e in enumerate(envs):
                     e.render()
                     age=time.time()-float(frames['updated'])
                     e.viewer.set_texts((None,None,str(frames['labels'][i]),'Live sampled state' if age<2 else 'Waiting for next state / trainer stopped'))
                 time.sleep(.03)
         else:
-            from stable_baselines3 import PPO
+            from policy_compat import PPO
             e=create();episode=0
             while True:
                 model=PPO.load(run/'latest.zip',device='cpu');e.opponent=model if e.mode=='game' else None;obs,_=e.reset(seed=episode);episode+=1

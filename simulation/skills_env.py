@@ -10,8 +10,11 @@ import numpy as np
 from airhockey_env import AirHockeyEnv, Settings, training_model
 from plotclock_demo import P, BASE_Y, chain, motor_targets, wrap, TORQUE
 from table_demo import WIDTH, LENGTH, RADIUS
+from servo_profile import torque as servo_torque
 
-SCHEMA = 'plotclock-movement-selfplay-v1-obs24'
+SCHEMA = 'plotclock-tactical-v2-obs36'
+LEGACY_SCHEMA = 'plotclock-movement-selfplay-v1-obs24'
+def compatible_schema(value):return value in (SCHEMA,LEGACY_SCHEMA)
 
 @dataclass
 class Curriculum:
@@ -31,11 +34,23 @@ class Curriculum:
     contact_reward: float = .5
     pursuit_cost: float = .2
     hit_bonus_budget: float = 4.0
+    shot_guidance: float = 0.0
+    defense_cost: float = 2.0
+    behind_cost: float = 2.0
+    idle_cost: float = .5
+    tactical_progress_weight: float = 3.0
+    shot_alignment_reward: float = 1.0
+    shot_progress_weight: float = 2.0
+    bank_goal_bonus: float = 2.0
+    shot_speed_m_s: float = 1.5
+    approach_speed_m_s: float = 1.0
+    planning_horizon_s: float = .6
     def validate(self):
-        weights={'reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget'}
+        weights={'reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
         for k,v in asdict(self).items():
             if not math.isfinite(v) or v<0 or (v==0 and k not in weights):
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
+        if self.shot_guidance not in (0,1):raise ValueError('Shot guidance must be 0 or 1')
         if self.target_hold_seconds>self.movement_seconds:raise ValueError('Target hold must fit within a movement episode')
         if not 5<=self.min_tip_angle_deg<=150: raise ValueError('Tip angle must be 5..150 degrees')
         return self
@@ -74,7 +89,7 @@ class SkillsEnv(gym.Env):
         self.render_mode=render_mode;self.viewer=None;self.opponent=None
         self.model=arena_model(self.settings,mode);self.data=mujoco.MjData(self.model)
         self.action_space=spaces.Box(-1,1,(2,),np.float32)
-        self.observation_space=spaces.Box(-np.inf,np.inf,(24,),np.float32)
+        self.observation_space=spaces.Box(-np.inf,np.inf,(36,),np.float32)
         self.workspace=self.target_workspace()
         self.commands=np.zeros((2,2));self.target=np.zeros(2);self.done=True
         self.joints=['left_motor','left_elbow','right_motor','right_elbow']
@@ -89,6 +104,7 @@ class SkillsEnv(gym.Env):
             self.curriculum=previous
             raise
         self.workspace=workspace
+        self._advice_cache={}
 
     def target_workspace(self):
         if self.mode=='movement':
@@ -134,6 +150,26 @@ class SkillsEnv(gym.Env):
     def puck(self,side=0):
         sign=1 if side==0 else -1
         return np.array([self.data.joint('puck_'+a).qpos[0] for a in ('x','y')])*sign,np.array([self.data.joint('puck_'+a).qvel[0] for a in ('x','y')])*sign
+    def advice(self,side=0):
+        from tactics import plan
+        cache=getattr(self,'_advice_cache',{})
+        if side not in cache:
+            p,v=self.puck(side);pad,_=self.paddle(side);other,ov=self.paddle(1-side)
+            cache[side]=plan(p,v,pad,-other,-ov,self.settings.paddle_diameter_m/2,
+                self.curriculum.shot_speed_m_s,self.curriculum.approach_speed_m_s,self.curriculum.planning_horizon_s)
+        self._advice_cache=cache
+        return cache[side]
+
+    def begin_step(self):
+        # Freeze the previous target for progress credit: moving the target cannot
+        # itself generate a reward. Used by BOTH CPU and MJX paths.
+        self._advice_cache={}
+        self.wall_contact=False
+        self._old_puck=self.puck()[0].copy()
+        if self.mode=='game':
+            self._old_advice=self.advice(0)
+            self._old_target_distance=float(np.linalg.norm(self.paddle(0)[0]-self._old_advice.target))
+
     def observation(self,side=0):
         p,v=(self.target,np.zeros(2)) if self.mode=='movement' else self.puck(side)
         pad,padv=self.paddle(side)
@@ -141,7 +177,8 @@ class SkillsEnv(gym.Env):
             other,otherv=self.paddle(1-side);other=-other;otherv=-otherv
         else:other=otherv=np.zeros(2)
         duration=self.curriculum.movement_seconds if self.mode=='movement' else self.curriculum.rally_seconds
-        return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement')],np.float32)
+        extra=self.advice(side).features() if self.mode=='game' and self.curriculum.shot_guidance else np.zeros(12)
+        return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement'),*extra],np.float32)
 
     def sample_target(self):
         lo=self.workspace.min(axis=0);hi=self.workspace.max(axis=0);pad,_=self.paddle(0)
@@ -162,7 +199,7 @@ class SkillsEnv(gym.Env):
                 self.data.joint(self._prefix(side)+name+'_elbow').qpos[0]=wrap(math.atan2(*(target-elbow)[::-1])-theta-home_elbow)
             self.commands[side]=angles
         self.active=[False,False];self.hit_budget=[self.curriculum.hit_bonus_budget]*2;self.hold=0.;self.done=False
-        self.travel=0.;self.steps=0
+        self.travel=0.;self.steps=0;self._advice_cache={};self.last_hitter=None;self.bank_after_hit=False;self._old_advice=None
         # Seeded serve direction is balanced by swapping players during match evaluation.
         self.data.joint('puck_x').qpos[0]=self.np_random.uniform(-.10,.10)
         self.data.joint('puck_y').qpos[0]=0
@@ -185,6 +222,7 @@ class SkillsEnv(gym.Env):
         actions=np.asarray([action,other],float)
         if actions.shape!=(2,2) or not np.isfinite(actions).all():raise ValueError('Actions must be finite 2-vectors')
         sides=2 if self.mode=='game' else 1;dt=self.settings.control_dt
+        self.begin_step()
         before=[self._q(s) for s in range(sides)];old_dist=np.linalg.norm(self.paddle(0)[0]-self.target)
         desired=np.clip(actions,-1,1)*self.settings.action_angle_rad
         self.commands+=np.clip(desired-self.commands,-self.settings.target_slew_rad_s*dt,self.settings.target_slew_rad_s*dt)
@@ -193,8 +231,11 @@ class SkillsEnv(gym.Env):
             for side in range(sides):
                 for i,name in enumerate(('left','right')):
                     j=self.data.joint(self._prefix(side)+name+'_motor')
-                    self.data.ctrl[side*2+i]=np.clip(25*(self.commands[side,i]-j.qpos[0])-4*j.qvel[0],-TORQUE,TORQUE)
+                    self.data.ctrl[side*2+i]=servo_torque(self.settings,self.commands[side,i],j.qpos[0],j.qvel[0])
             mujoco.mj_step(self.model,self.data)
+            puck_id=self.model.geom('puck_shape').id
+            rail_ids={self.model.geom(n).id for n in ('left','right')}
+            self.wall_contact |= any((c.geom1==puck_id and c.geom2 in rail_ids) or (c.geom2==puck_id and c.geom1 in rail_ids) for c in self.data.contact[:self.data.ncon])
             # Sum actual travel at physics rate; back-and-forth motion cannot cancel.
             q=self._q(0);travel+=float(np.abs(q-before[0]).sum());before[0]=q
             for side in range(sides):
@@ -206,6 +247,7 @@ class SkillsEnv(gym.Env):
     def finish_step(self,old_dist,travel,hits):
         """Shared reward/termination logic after CPU or experimental MJX integration."""
         sides=2 if self.mode=='game' else 1;dt=self.settings.control_dt
+        self._advice_cache={}
         mujoco.mj_forward(self.model,self.data);self.steps+=1;self.travel+=travel
         pad,speed=self.paddle(0);angle=self.tip_angle(0)
         invalid=not np.isfinite(self.data.qpos).all() or not np.isfinite(self.data.qvel).all() or any(w.number for w in self.data.warning)
@@ -233,10 +275,31 @@ class SkillsEnv(gym.Env):
                 terminated=True;outcome='escape';parts['escape']=-self.curriculum.failure_cost
             if hits[0] and v[1]>.05:
                 paid=min(self.hit_budget[0],self.curriculum.contact_reward);parts['hit']=paid;self.hit_budget[0]-=paid
-            # Bounded pursuit encourages play before goals are learned.
-            desired=p if p[1]<0 else np.array([0.,BASE_Y+P['tip'][1]])
-            reachable=self.workspace[np.argmin(np.sum((self.workspace-desired)**2,axis=1))]
-            parts['pursuit']=-self.curriculum.pursuit_cost*dt*float(np.linalg.norm(pad-reachable))
+            if hits[0] or hits[1]:
+                self.last_hitter=0 if hits[0] and not hits[1] else 1 if hits[1] and not hits[0] else None
+                self.bank_after_hit=False
+            if self.last_hitter==0 and getattr(self,'wall_contact',False):self.bank_after_hit=True
+            advice=self.advice()
+            distance=float(np.linalg.norm(pad-advice.target))
+            if advice.defending:
+                parts['defense']=-self.curriculum.defense_cost*dt*distance
+            else:
+                parts['pursuit']=-self.curriculum.pursuit_cost*dt*distance
+                parts['behind']=-self.curriculum.behind_cost*dt*max(0.,pad[1]-p[1])
+            old=getattr(self,'_old_advice',None)
+            if old is not None:
+                delta=self._old_target_distance-float(np.linalg.norm(pad-old.target))
+                parts['tactical_progress']=self.curriculum.tactical_progress_weight*float(np.clip(delta,-.05,.05))
+            # Waiting is correct when already covering the goal or set for contact.
+            if distance>.08 and np.linalg.norm(speed)<.03:
+                parts['idle']=-self.curriculum.idle_cost*dt
+            if self.curriculum.shot_guidance and hits[0] and old is not None and old.valid:
+                alignment=max(0.,float(v@old.direction/max(np.linalg.norm(v),1e-9)))
+                paid=min(self.hit_budget[0],self.curriculum.shot_alignment_reward*alignment)
+                parts['shot_alignment']=paid;self.hit_budget[0]-=paid
+            if self.last_hitter==0:
+                parts['scoring_progress']=self.curriculum.shot_progress_weight*float(np.clip(p[1]-getattr(self,'_old_puck',p)[1],-.1,.1))
+            if outcome=='goal' and winner==0 and self.bank_after_hit:parts['bank_goal']=self.curriculum.bank_goal_bonus
         if invalid or any(failures):
             outcome='invalid_physics' if invalid else 'arm_failure';terminated=True;success=False
             winner=None if invalid or all(failures) or self.mode=='movement' else (1 if failures[0] else 0)
@@ -246,7 +309,7 @@ class SkillsEnv(gym.Env):
         self.done=terminated or truncated
         obs=np.nan_to_num(self.observation(),nan=0,posinf=0,neginf=0)
         reward=float(np.nan_to_num(sum(parts.values()),nan=-self.curriculum.failure_cost))
-        return obs,reward,terminated,truncated,{'outcome':outcome,'winner':winner,'is_success':(winner==0 if self.mode=='game' else success),'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts}
+        return obs,reward,terminated,truncated,{'outcome':outcome,'winner':winner,'is_success':(winner==0 if self.mode=='game' else success),'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
 
     def render(self):
         if self.render_mode!='human':return
@@ -254,6 +317,21 @@ class SkillsEnv(gym.Env):
             import mujoco.viewer as mv
             self.viewer=mv.launch_passive(self.model,self.data)
             self.viewer.cam.lookat[:]=[0,0,0];self.viewer.cam.distance=3.;self.viewer.cam.azimuth=90;self.viewer.cam.elevation=-70
+        if self.mode=='game' and self.curriculum.shot_guidance:
+            self.draw_advice(self.viewer.user_scn)
         self.viewer.sync()
+
+    def draw_advice(self,scene,clear=True):
+        advice=self.advice()
+        if clear:scene.ngeom=0
+        def line(a,b,color):
+            if scene.ngeom>=scene.maxgeom or np.linalg.norm(b-a)<1e-9:return
+            g=scene.geoms[scene.ngeom]
+            mujoco.mjv_initGeom(g,mujoco.mjtGeom.mjGEOM_CAPSULE,np.zeros(3),np.zeros(3),np.eye(3).ravel(),np.array(color,np.float32))
+            mujoco.mjv_connector(g,mujoco.mjtGeom.mjGEOM_CAPSULE,.004,np.r_[a,.03],np.r_[b,.03]);scene.ngeom+=1
+        for a,b in zip(advice.path,advice.path[1:]):line(a,b,[1,.65,0,1])
+        t=advice.target;d=.02
+        line(t+[-d,-d],t+[d,d],[1,0,1,1]);line(t+[-d,d],t+[d,-d],[1,0,1,1])
+        line(advice.contact,advice.contact+.12*advice.direction,[0,1,1,1])
     def close(self):
         if self.viewer is not None:self.viewer.close();self.viewer=None

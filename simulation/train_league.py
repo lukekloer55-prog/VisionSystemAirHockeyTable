@@ -9,14 +9,14 @@ import signal
 import tempfile
 import time
 import traceback
-from skills_env import SkillsEnv, Curriculum, SCHEMA
+from skills_env import SkillsEnv, Curriculum, SCHEMA, compatible_schema
 from airhockey_env import Settings
 from parallel_training import WorkerEnv
 from train_skills import Store,RunLock,play_match
 
 class LeagueEnv(WorkerEnv):
     def set_pool(self,paths):
-        from stable_baselines3 import PPO
+        from policy_compat import PPO
         self.pool=[PPO.load(path,device='cpu') for path in paths]
     def reset(self,*,seed=None,options=None):
         observation,info=super().reset(seed=seed,options=options)
@@ -39,7 +39,7 @@ def learn_candidate(job,stop_event):
     try:
         import torch
         torch.set_num_threads(1)
-        from stable_baselines3 import PPO
+        from policy_compat import PPO
         from stable_baselines3.common.callbacks import BaseCallback
         from stable_baselines3.common.vec_env import DummyVecEnv,SubprocVecEnv
         factories=[partial(make_env,job['settings'],job['curriculum'],job['opponents'],job['render']) for _ in range(job['workers'])]
@@ -109,7 +109,7 @@ def train_batch(run,folder,state,candidates,stop,render):
                 for proc in processes:proc.join(timeout=.05)
             errors=[(out/'error.txt').read_text() for _,out in jobs if (out/'error.txt').exists()]
             if errors or any(p.exitcode!=0 for p in processes):raise RuntimeError('Candidate worker failed; last committed batch is resumable.\n'+'\n'.join(errors))
-            from stable_baselines3 import PPO
+            from policy_compat import PPO
             learned={};counts={}
             for key,out in jobs:
                 learned[key]=PPO.load(out/'candidate.zip',device='cpu');counts[key]=json.loads((out/'result.json').read_text())['steps']
@@ -136,14 +136,16 @@ def main():
     p.add_argument('--steps-per-round',type=int,default=8192);p.add_argument('--checkpoint-steps',type=int,default=8192)
     p.add_argument('--match-rallies',type=int,default=8);p.add_argument('--rounds',type=int,default=0)
     p.add_argument('--seed',type=int,default=1);p.add_argument('--render',action='store_true')
+    p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
     args=p.parse_args()
+    if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if args.candidates is not None and not 2<=args.candidates<=8:p.error('candidates must be 2..8')
     if args.num_envs is not None and not 2<=args.num_envs<=32:p.error('num-envs must be 2..32')
     if args.resume and (args.initial_run or args.config or args.curriculum):p.error('Resume restores configuration; omit initial/config/curriculum')
     if args.rounds<0 or min(args.steps_per_round,args.checkpoint_steps)<=0 or args.match_rallies<2 or args.match_rallies%2:p.error('Positive step counts, nonnegative rounds and even match-rallies >=2 required')
     import torch
     torch.set_num_threads(1)
-    from stable_baselines3 import PPO
+    from policy_compat import PPO
     geometry=json.loads(Path(__file__).with_name('plotclock_geometry.json').read_text())
     run=args.run_dir.resolve();stopped=[False]
     def stop_signal(*_):stopped[0]=True
@@ -155,11 +157,14 @@ def main():
         try:
             if args.resume:
                 state,folder=store.load()
-                if state['mode']!='league' or state['schema']!=SCHEMA or state['geometry']!=geometry:p.error('Run mode, geometry or schema differs')
+                if state['mode']!='league' or not compatible_schema(state['schema']) or state['geometry']!=geometry:p.error('Run mode, geometry or schema differs')
                 if args.candidates is not None and args.candidates!=state['candidates']:p.error('Candidate count cannot change on resume')
                 models={key:PPO.load(path,device='cpu') for path in folder.glob('*.zip') for key in [path.stem]}
             else:
                 settings=Settings.load(args.config);curr=Curriculum(**json.loads(args.curriculum.read_text())).validate() if args.curriculum else Curriculum()
+                if args.servo_profile=='nameplate':
+                    from servo_profile import nameplate
+                    settings=nameplate(settings)
                 state=dict(mode='league',schema=SCHEMA,geometry=geometry,settings=asdict(settings),curriculum=asdict(curr),
                            round=0,phase='league_start',seed=args.seed,candidates=args.candidates or 2,num_envs=args.num_envs or 2,
                            steps_per_round=args.steps_per_round,checkpoint_steps=args.checkpoint_steps,match_rallies=args.match_rallies,
@@ -167,11 +172,12 @@ def main():
                 env=SkillsEnv('game',settings,curr)
                 if args.initial_run:
                     source,source_folder=Store(args.initial_run).load()
-                    if source['schema']!=SCHEMA or source['geometry']!=geometry or source['settings']!=state['settings']:p.error('Initial model geometry/schema/settings differs')
+                    if not compatible_schema(source['schema']) or source['geometry']!=geometry or not __import__('servo_profile').compatible_physics(source['settings'],state['settings'],args.servo_profile=='nameplate'):p.error('Initial model geometry/schema/settings differs')
                     champion=PPO.load(source_folder/'champion.zip',device='cpu')
                     state['lineage']=[*source.get('lineage',[]),{'run':args.initial_run.name,'mode':source['mode'],'steps':source.get('total_steps',0)}]
                 else:champion=PPO('MlpPolicy',env,device='cpu',seed=args.seed,n_steps=256,batch_size=64,n_epochs=5,learning_rate=3e-4,gamma=settings.gamma,policy_kwargs={'net_arch':[64,64]})
                 models={'champion':champion,'history_000000':champion}
+            state['schema']=SCHEMA
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs']
             if not 2<=state['candidates']<=8 or not state['candidates']<=state['num_envs']<=32 or state['num_envs']%state['candidates']:p.error('Use 2..8 candidates and a total worker budget <=32 divisible by candidates')
             if env is not None:env.close()

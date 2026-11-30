@@ -11,7 +11,7 @@ import signal
 import time
 import uuid
 import numpy as np
-from skills_env import SkillsEnv, Curriculum, SCHEMA
+from skills_env import SkillsEnv, Curriculum, SCHEMA, compatible_schema
 from airhockey_env import Settings
 
 
@@ -119,7 +119,9 @@ def main():
     p.add_argument('--num-envs',type=int,default=None,help='Parallel CPU simulations, 1..32; resume defaults to saved count')
     p.add_argument('--render',action='store_true')
     p.add_argument('--render-speed',type=float,default=1.)
+    p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
     args=p.parse_args()
+    if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if args.num_envs is not None and not 1<=args.num_envs<=32:p.error('num-envs must be 1..32')
     if args.rounds<0 or args.steps_per_round<=0 or args.checkpoint_steps<=0 or args.threads<=0 or args.match_rallies<2 or args.match_rallies%2:p.error('Positive step/thread counts and an even match-rallies >=2 are required; rounds >=0')
     if not np.isfinite(args.render_speed) or args.render_speed<=0:p.error('render-speed must be finite and positive')
@@ -127,7 +129,7 @@ def main():
     if args.initial_run and args.initial_model:p.error('Choose initial-run or initial-model, not both')
     if args.initial_run:args.initial_model=Store(args.initial_run).load()[1]/'champion.zip'
     import torch
-    from stable_baselines3 import PPO
+    from policy_compat import PPO
     from stable_baselines3.common.callbacks import BaseCallback
     torch.set_num_threads(args.threads)
     run=args.run_dir
@@ -158,15 +160,19 @@ def main():
         try:
             if args.resume:
                 state,folder=store.load()
-                if state['schema']!=SCHEMA or state['geometry']!=geometry:p.error('Checkpoint geometry or observation schema differs')
+                if not compatible_schema(state['schema']) or state['geometry']!=geometry:p.error('Checkpoint geometry or observation schema differs')
                 if state['mode']!=args.mode:p.error('Use the same --mode as the saved run')
                 settings=Settings(**state['settings']).validate();curr=Curriculum(**state['curriculum']).validate()
             else:
                 settings=Settings.load(args.config);curr=Curriculum(**json.loads(args.curriculum.read_text())).validate() if args.curriculum else Curriculum()
+                if args.servo_profile=='nameplate':
+                    from servo_profile import nameplate
+                    settings=nameplate(settings)
                 state=dict(schema=SCHEMA,geometry=geometry,settings=asdict(settings),curriculum=asdict(curr),mode=args.mode,
                            round=0,phase='train_a',trained=0,seed=args.seed,steps_per_round=args.steps_per_round,
                            checkpoint_steps=args.checkpoint_steps,match_rallies=args.match_rallies,total_steps=0)
             args.num_envs=args.num_envs if args.num_envs is not None else state.get('num_envs',1)
+            state['schema']=SCHEMA
             state['num_envs']=args.num_envs
             mode='movement' if args.mode=='movement' else 'game'
             env=SkillsEnv(mode,settings,curr,'human' if args.render else None);envs.append(env)
@@ -185,7 +191,7 @@ def main():
                     initial_state=args.initial_model.parent/'state.json'
                     if not initial_state.exists():p.error('initial-model needs its adjacent state.json from this trainer')
                     source=json.loads(initial_state.read_text())
-                    if source['schema']!=SCHEMA or source['geometry']!=geometry or source['settings']!=asdict(settings):p.error('Initial model geometry/schema/physical settings do not match')
+                    if not compatible_schema(source['schema']) or source['geometry']!=geometry or not __import__('servo_profile').compatible_physics(source['settings'],settings,args.servo_profile=='nameplate'):p.error('Initial model geometry/schema/physical settings do not match')
                     models['champion']=PPO.load(args.initial_model,env=train_env,device='cpu')
                     source_run=args.initial_model.parent.parent
                     try:source_label=json.loads((source_run/'run_details.json').read_text(encoding='utf-8'))['display_name']

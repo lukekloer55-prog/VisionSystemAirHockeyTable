@@ -19,9 +19,20 @@ MOVEMENT={
  'progress_weight':('Progress toward target / metre',0,50,.5),
 }
 GAME={
+ 'shot_guidance':('Play mode: 0 autonomous / 1 guided straight + bank shots',0,1,1),
+ 'defense_cost':('Distance from goal-cover position / metre / second',0,20,.1),
+ 'behind_cost':('Puck behind paddle penalty / metre / second',0,20,.1),
+ 'idle_cost':('Idle away from tactical target / second',0,10,.1),
+ 'tactical_progress_weight':('Movement toward tactical target / metre',0,20,.1),
+ 'shot_alignment_reward':('Contact matching suggested shot (shared hit budget)',0,5,.1),
+ 'shot_progress_weight':('Own shot forward progress / metre',0,10,.1),
+ 'bank_goal_bonus':('Bank shot goal bonus',0,20,.5),
+ 'shot_speed_m_s':('Planned outgoing puck speed (m/s)',.2,5,.1),
+ 'approach_speed_m_s':('Estimated paddle approach speed (m/s)',.1,3,.1),
+ 'planning_horizon_s':('Intercept look-ahead (seconds)',.1,1.5,.05),
  'goal_reward':('Goal scored reward / conceded penalty',0,100,1),
  'contact_reward':('Useful contact reward',0,5,.1),
- 'pursuit_cost':('Distance from reachable puck penalty',0,5,.05),
+ 'pursuit_cost':('Distance from attack target penalty',0,5,.05),
  'hit_bonus_budget':('Maximum contact bonuses per rally',0,20,.5),
 }
 

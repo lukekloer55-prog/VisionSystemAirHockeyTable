@@ -1,0 +1,103 @@
+"""Geometric game advice in the player's frame (own goal at negative Y).
+
+Ideal frictionless side-wall reflection, constant incoming velocity and a short
+constant-velocity opponent forecast. Advice is not a guaranteed physical shot.
+"""
+from dataclasses import dataclass
+import numpy as np
+from table_demo import WIDTH, LENGTH, RADIUS
+
+def reflected_x(x):
+    half=WIDTH/2-RADIUS
+    return half-abs((x+half)%(4*half)-2*half)
+
+def advance(p,v,t):
+    q=np.asarray(p)+np.asarray(v)*t
+    half=WIDTH/2-RADIUS
+    cell=int(np.floor((q[0]+half)/(2*half)))
+    q[0]=reflected_x(q[0])
+    velocity=np.array(v,copy=True)
+    if cell%2:velocity[0]*=-1
+    return q,velocity
+
+def segment_clearance(a,b,other,velocity,start_time,shot_speed,paddle_radius):
+    d=b-a;length=np.linalg.norm(d)
+    # Project moving opponent once, then refine its crossing time. Limit forecasts
+    # because future opponent actions are unknown.
+    fraction=float(np.clip((other-a)@d/max(length*length,1e-12),0,1))
+    predicted=other+velocity*min(.35,start_time+fraction*length/shot_speed)
+    fraction=float(np.clip((predicted-a)@d/max(length*length,1e-12),0,1))
+    return float(np.linalg.norm(predicted-(a+fraction*d))-paddle_radius-RADIUS)
+
+@dataclass
+class Advice:
+    defend: np.ndarray
+    target: np.ndarray
+    contact: np.ndarray
+    strike_velocity: np.ndarray
+    direction: np.ndarray
+    path: list
+    time: float=0.
+    clearance: float=0.
+    kind: int=0  # 0 direct, -1 left bank, +1 right bank
+    valid: bool=False
+    defending: bool=True
+
+    def features(self):
+        return np.asarray([*self.defend,*self.target,*self.strike_velocity,
+                           *self.contact,self.time,self.clearance,self.kind,float(self.valid)],np.float32)
+
+def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,horizon=.6):
+    p,v,pad,other,other_v=map(lambda a:np.asarray(a,float),(p,v,pad,other,other_v))
+    defend_y=-LENGTH/2+paddle_radius+.08
+    t=(defend_y-p[1])/v[1] if v[1]<-.02 else 0.
+    x=advance(p,v,min(max(t,0),2.))[0][0] if t>0 else p[0]*max(0,-defend_y)/max(p[1]-defend_y,.01)
+    defend=np.array([np.clip(x,-.127,.127),defend_y])
+    base=Advice(defend,defend.copy(),p.copy(),np.zeros(2),np.zeros(2),[])
+    # Stay home while the puck is across the centre line; cover its return.
+    if p[1]>=0:return base
+    base.defending=False
+    base.target=np.clip(p,[-WIDTH/2+paddle_radius,-LENGTH/2+paddle_radius],[WIDTH/2-paddle_radius,-paddle_radius])
+    # Evaluate all time / goal / bank candidates together: keeps advice overhead
+    # manageable when hundreds of MJX worlds request it on the CPU.
+    delays,gxs,kinds=np.meshgrid(np.linspace(0,horizon,5),
+        [-.127+RADIUS+.008,0.,.127-RADIUS-.008],[0,-1,1],indexing='ij')
+    delay=delays.ravel();gx=gxs.ravel();kind=kinds.ravel();half=WIDTH/2-RADIUS
+    contacts=p[None,:]+delay[:,None]*v
+    cells=np.floor((contacts[:,0]+half)/(2*half)).astype(int)
+    contacts[:,0]=reflected_x(contacts[:,0])
+    incoming=np.tile(v,(len(delay),1));incoming[:,0]*=np.where(cells%2,-1,1)
+    goals=np.c_[gx,np.full(len(gx),LENGTH/2+RADIUS)]
+    aimed=goals.copy();aimed[:,0]=np.where(kind!=0,2*kind*half-gx,gx)
+    direction=aimed-contacts;direction/=np.maximum(np.linalg.norm(direction,axis=1)[:,None],1e-12)
+    bounce_distance=(kind*half-contacts[:,0])/np.where(abs(direction[:,0])>1e-12,direction[:,0],1e-12)
+    bounces=contacts+bounce_distance[:,None]*direction
+    delta=shot_speed*direction-incoming;normal=delta/np.maximum(np.linalg.norm(delta,axis=1)[:,None],1e-12)
+    centers=contacts-(RADIUS+paddle_radius)*normal
+    normal_speed=np.sum(incoming*normal,axis=1)+np.linalg.norm(delta,axis=1)/2
+    travel=np.linalg.norm(centers-pad,axis=1)
+    feasible=travel<=approach_speed*delay+.04
+    valid=(contacts[:,1]>-LENGTH/2+RADIUS)&(contacts[:,1]<0)&(abs(centers[:,0])<=WIDTH/2-paddle_radius)&(centers[:,1]>-LENGTH/2+paddle_radius)&(centers[:,1]<-paddle_radius)
+    valid &= (kind==0)|((bounce_distance>0)&(bounces[:,1]>contacts[:,1])&(bounces[:,1]<LENGTH/2-RADIUS))
+    mid=np.where((kind!=0)[:,None],bounces,goals)
+    final_start=np.where((kind!=0)[:,None],bounces,contacts)
+    final_delta=goals-final_start
+    # Clearance through the entire goal mouth, including the puck radius.
+    front_x=final_start[:,0]+(LENGTH/2-RADIUS-final_start[:,1])*final_delta[:,0]/np.maximum(final_delta[:,1],1e-12)
+    valid &= abs(front_x)+RADIUS < .127
+    def clear(a,b,start):
+        d=b-a;length=np.linalg.norm(d,axis=1);length2=np.maximum(length**2,1e-12)
+        fraction=np.clip(np.sum((other-a)*d,axis=1)/length2,0,1)
+        pred=other+other_v*np.minimum(.35,start+fraction*length/shot_speed)[:,None]
+        fraction=np.clip(np.sum((pred-a)*d,axis=1)/length2,0,1)
+        return np.linalg.norm(pred-(a+fraction[:,None]*d),axis=1)-paddle_radius-RADIUS
+    clearance=clear(contacts,mid,delay)
+    clearance=np.minimum(clearance,np.where(kind!=0,clear(mid,goals,delay+np.linalg.norm(mid-contacts,axis=1)/shot_speed),np.inf))
+    scores=2*feasible+2*(clearance>.01)+np.minimum(clearance,.3)-.25*travel-.1*delay-.02*abs(kind)
+    scores=np.where(valid,scores,-np.inf)
+    if not valid.any():return base
+    i=int(np.argmax(scores));path=[contacts[i].copy()]
+    if kind[i]:path.append(bounces[i].copy())
+    path.append(goals[i].copy())
+    return Advice(defend,centers[i],contacts[i],normal[i]*normal_speed[i],direction[i],path,
+                  float(delay[i]),float(clearance[i]),int(kind[i]),bool(feasible[i] and clearance[i]>.01),False)

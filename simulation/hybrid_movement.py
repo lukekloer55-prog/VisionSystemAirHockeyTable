@@ -17,7 +17,7 @@ def apply_proxy(env):
 
 class CPUWorld(SkillsEnv):
     def set_pool(self,paths):
-        from stable_baselines3 import PPO
+        from policy_compat import PPO
         self.pool=[PPO.load(p,device='cpu') for p in paths]
     def reset(self,**kwargs):
         obs,info=super().reset(**kwargs)

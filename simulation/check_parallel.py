@@ -10,7 +10,7 @@ def main():
  p=argparse.ArgumentParser();p.add_argument('--viewers',action='store_true');args=p.parse_args()
  env=make_parallel_env('movement',Settings(),Curriculum(),2,args.viewers)
  try:
-  env.seed(5);obs=env.reset();assert obs.shape==(2,24)
+  env.seed(5);obs=env.reset();assert obs.shape==(2,36)
   assert not np.array_equal(obs[0,:2],obs[1,:2]),'workers need distinct seeded targets'
   if not args.viewers:assert env.get_attr('viewer')==[None,None]
   changed=asdict(replace(Curriculum(),time_cost=1.2))

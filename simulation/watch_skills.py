@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import time
-from skills_env import SkillsEnv, Curriculum, SCHEMA
+from skills_env import SkillsEnv, Curriculum, SCHEMA, compatible_schema
 from airhockey_env import Settings
 from train_skills import Store
 
@@ -15,7 +15,7 @@ def main():
     args=p.parse_args()
     import math
     if not math.isfinite(args.speed) or args.speed<=0:p.error('speed must be positive and finite')
-    from stable_baselines3 import PPO
+    from policy_compat import PPO
     geometry=json.loads(Path(__file__).with_name('plotclock_geometry.json').read_text())
     env=None;episode=0
     try:
@@ -24,7 +24,7 @@ def main():
             for attempt in range(3):
                 try:
                     state,folder=Store(args.run_dir).load()
-                    if state['schema']!=SCHEMA or state['geometry']!=geometry:raise ValueError('Geometry/schema mismatch')
+                    if not compatible_schema(state['schema']) or state['geometry']!=geometry:raise ValueError('Geometry/schema mismatch')
                     a=PPO.load(folder/('candidate_0.zip' if (folder/'candidate_0.zip').exists() else 'a.zip' if (folder/'a.zip').exists() else 'champion.zip'),device='cpu')
                     b=PPO.load(folder/('candidate_1.zip' if (folder/'candidate_1.zip').exists() else 'b.zip' if (folder/'b.zip').exists() else 'champion.zip'),device='cpu')
                     break

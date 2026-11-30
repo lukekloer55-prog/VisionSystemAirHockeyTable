@@ -52,13 +52,15 @@ def main():
     p.add_argument('--num-envs',type=int);p.add_argument('--cpu-envs',type=int);p.add_argument('--candidates',type=int,default=2)
     p.add_argument('--steps-per-round',type=int,default=8192);p.add_argument('--match-rallies',type=int,default=8)
     p.add_argument('--rounds',type=int,default=0);p.add_argument('--device',choices=['cpu','gpu'],default='gpu');p.add_argument('--seed',type=int,default=1)
+    p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
     args=p.parse_args()
+    if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if not 2<=args.candidates<=8 or args.steps_per_round<1 or args.match_rallies<2 or args.match_rallies%2 or args.rounds<0:p.error('2..8 candidates, positive steps, even rallies >=2, rounds >=0')
-    from stable_baselines3 import PPO
+    from policy_compat import PPO
     from stable_baselines3.common.callbacks import BaseCallback
     import torch
     torch.set_num_threads(1)
-    from skills_env import SkillsEnv,Curriculum,SCHEMA
+    from skills_env import SkillsEnv,Curriculum,SCHEMA, compatible_schema
     from airhockey_env import Settings
     from skills_controls import atomic_json,validate
     from train_skills import Store,RunLock
@@ -85,7 +87,7 @@ def main():
                     src=args.initial_run
                     if (src/'CURRENT.json').exists():
                         source,sf=Store(src).load()
-                        if source.get('geometry')!=geometry or source.get('schema')!=SCHEMA:p.error('Initial model geometry/schema mismatch')
+                        if source.get('geometry')!=geometry or not compatible_schema(source.get('schema')):p.error('Initial model geometry/schema mismatch')
                         settings=Settings(**source['settings']);source_model=sf/'champion.zip'
                     else:
                         import hashlib
@@ -93,6 +95,9 @@ def main():
                         if source.get('geometry_hash')!=hashlib.sha256(Path(__file__).with_name('plotclock_geometry.json').read_bytes()).hexdigest():p.error('Initial model geometry mismatch')
                         settings=Settings(**source.get('settings',{'action_angle_rad':.3}));source_model=src/'latest.zip'
                     lineage={'run':str(src.resolve()),'checkpoint':str(source_model)}
+                if args.servo_profile=='nameplate':
+                    from servo_profile import nameplate
+                    settings=nameplate(settings)
                 settings.validate();dummy=SkillsEnv('game',settings,curr)
                 try:champ=PPO.load(source_model,device='cpu') if source_model else PPO('MlpPolicy',dummy,device='cpu',n_steps=256,batch_size=64,n_epochs=5,learning_rate=3e-4,seed=args.seed,policy_kwargs={'net_arch':[64,64]})
                 finally:dummy.close()
@@ -100,6 +105,7 @@ def main():
                     round=0,phase='train',seed=args.seed,candidates=2 if args.mode=='selfplay' else args.candidates,steps_per_round=args.steps_per_round,match_rallies=args.match_rallies,
                     num_envs=args.num_envs or 16,cpu_envs=args.cpu_envs or 0,total_steps=0,history=['history_000000'],champion_id=0,candidate_steps={},evaluation=[],champion_name=hero(0),hero_serial=0,names={'champion':hero(0),'history_000000':hero(0)},recent_champions=[])
                 models={'champion':champ,'history_000000':champ}
+            state['schema']=SCHEMA
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs'];state['cpu_envs']=args.cpu_envs if args.cpu_envs is not None else state['cpu_envs']
             if not 1<=state['num_envs']<=256 or not 0<=state['cpu_envs']<=min(32,os.cpu_count() or 1):p.error('Invalid GPU/CPU world counts')
             if (run/'STOP').exists():(run/'STOP').unlink()

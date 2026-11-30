@@ -20,7 +20,7 @@
 
 <small>Movement targets cover the entire robot half, including areas beyond current motor reach. Paddle-edge clearance still applies.</small><label for="name">New run name</label><input id="name" type="text" value="movement-v2" pattern="[A-Za-z0-9_-]+">
 
-<label for="initial">Start from model</label><select id="initial"><option value="">New untrained model</option></select>
+<label><input id="fastServo" type="checkbox" checked> New stage: nameplate servo profile (2.39 N·m, 750 W; faster simulated response)</label><small>8 rad/s command slew is simulation tuning, not a measured arm speed. Resume preserves saved physics.</small><label for="initial">Start from model</label><select id="initial"><option value="">New untrained model</option></select>
 
 <div id="leagueControls"><label for="candidates">League candidates</label><input id="candidates" type="number" min="2" max="8" step="1" value="2"><small>Total simulations must be divisible by candidates. Example: 2 candidates, 4 simulations = 2 simulations per candidate. Includes separate learning processes; leave CPU and memory headroom.</small></div><label for="workers">Parallel CPU simulations</label><input id="workers" type="number" min="1" max="32" step="1" value="1"><small>Try 2 or 4. Each worker simulates a separate table. Compare total steps/s to choose a count.</small><label><input type="checkbox" id="render"> Show every simulation in its own live window (slower)</label>
 
@@ -66,13 +66,13 @@ function buildRewards(v){fields=state.controls[el('mode').value];el('rewards').r
 
   const card=document.createElement('div');card.className='reward';const label=document.createElement('label');label.textContent=name;label.htmlFor=key+'-slider';const row=document.createElement('div');row.className='row';
 
-  for(const type of ['range','number']){const input=document.createElement('input');input.type=type;input.id=key+(type==='range'?'-slider':'-number');input.min=min;input.max=max;input.step=step;input.value=v[key];input.setAttribute('aria-label',name);input.oninput=()=>{el(key+(type==='range'?'-number':'-slider')).value=input.value;message('Settings edited. Apply changes to queue them, or start a new run with these values.');};row.append(input);}
+  for(const type of ['range','number']){const guided=key==='shot_guidance'&&type==='range';const input=document.createElement(guided?'select':'input');if(guided){input.append(new Option('Autonomous play','0'),new Option('Guided shots: straight + banks','1'))}else{input.type=key==='shot_guidance'?'hidden':type;}input.id=key+(type==='range'?'-slider':'-number');input.min=min;input.max=max;input.step=step;input.value=v[key];input.setAttribute('aria-label',name);input.oninput=()=>{el(key+(type==='range'?'-number':'-slider')).value=input.value;message('Settings edited. Apply changes to queue them, or start a new run with these values.');};row.append(input);}
 
   const applied=document.createElement('div');applied.id=key+'-applied';applied.className='applied';card.append(label,row,applied);el('rewards').append(card);
 
  }
 
- el('rewardHelp').textContent=el('mode').value==='movement'?'Rewards apply between learning batches and are saved with the checkpoint. Targets stay within the reachable workspace.':'Changes wait until the next competition round so A and B learn with the same scoring. Goal reward also sets the conceded-goal penalty.';
+ el('rewardHelp').textContent=el('mode').value==='movement'?'Rewards apply between learning batches and are saved with the checkpoint. Targets cover the whole robot half.':'Choose Autonomous play or Guided shots below. Guided play receives interception and shot information and displays an aim path in the viewer. Changes apply at the next competition round.';
 
 }
 
@@ -82,7 +82,7 @@ function newRun(initial=''){selection='';el('run').value='';selectRun();el('init
 
 function syncOptions(id,empty){const select=el(id);if(document.activeElement===select)return;const desired=[["",empty],...state.runs.filter(r=>id!=='initial'||r.checkpoint).map(r=>[r.name,(r.display_name&&r.display_name!==r.name?r.display_name+' ['+r.name+']':r.name)+(r.running?' / running':'')])];if(JSON.stringify(Array.from(select.options,o=>[o.value,o.text]))===JSON.stringify(desired))return;const choice=select.value;select.replaceChildren(...desired.map(([value,text])=>new Option(text,value)));select.value=desired.some(([value])=>value===choice)?choice:'';}
 
-function update(){const run=selected(),exists=!!run,active=state.runs.some(r=>r.running);el('leagueControls').hidden=el('mode').value!=='league';el('candidates').disabled=exists;el('name').disabled=exists;el('initial').disabled=exists;el('rename').disabled=busy||!run?.checkpoint;el('displayName').disabled=!run?.checkpoint;
+function update(){const run=selected(),exists=!!run,active=state.runs.some(r=>r.running);el('leagueControls').hidden=el('mode').value!=='league';el('candidates').disabled=exists;el('fastServo').disabled=exists;el('name').disabled=exists;el('initial').disabled=exists;el('rename').disabled=busy||!run?.checkpoint;el('displayName').disabled=!run?.checkpoint;
 
  el('editHelp').textContent=exists?'This is a saved run. Rename it under Saved results, or click New run to create another training stage.':(state.runs.some(r=>r.checkpoint)?'Enter a unique name. Start from model lists saved movement/self-play/league checkpoints.':'Enter a unique name. No compatible saved checkpoints yet; use New untrained model for your first run.');
 
@@ -124,7 +124,7 @@ el('run').onchange=()=>{selection='';selectRun();message(selected()?'Loaded '+se
 
 el('mode').onchange=()=>{if(el('mode').value==='league'&&Number(el('workers').value)<2)el('workers').value=2;newRun(el('initial').value);};
 
-el('start').onclick=async()=>{const name=el('run').value||el('name').value.trim();const ok=await action('start',{name,mode:el('mode').value,resume:!!el('run').value,num_envs:Number(el('workers').value),candidates:Number(el('candidates').value),initial_run:el('initial').value,render:el('render').checked,values:values()});if(ok)selection=name;};
+el('start').onclick=async()=>{const name=el('run').value||el('name').value.trim();const ok=await action('start',{name,mode:el('mode').value,resume:!!el('run').value,num_envs:Number(el('workers').value),candidates:Number(el('candidates').value),initial_run:el('initial').value,render:el('render').checked,fast_servo:el('fastServo').checked,values:values()});if(ok)selection=name;};
 
 for(const id of ['stop','save','watch'])el(id).onclick=()=>action(id,{name:el('run').value});
 

@@ -14,5 +14,16 @@
   "goal_reward": 30.0,
   "contact_reward": 0.5,
   "pursuit_cost": 0.2,
-  "hit_bonus_budget": 4.0
+  "hit_bonus_budget": 4.0,
+  "shot_guidance": 0.0,
+  "defense_cost": 2.0,
+  "behind_cost": 2.0,
+  "idle_cost": 0.5,
+  "tactical_progress_weight": 3.0,
+  "shot_alignment_reward": 1.0,
+  "shot_progress_weight": 2.0,
+  "bank_goal_bonus": 2.0,
+  "shot_speed_m_s": 1.5,
+  "approach_speed_m_s": 1.0,
+  "planning_horizon_s": 0.6
 }

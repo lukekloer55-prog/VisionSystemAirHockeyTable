@@ -18,7 +18,7 @@ from urllib.parse import urlsplit,parse_qs
 import uuid
 import webbrowser
 import zipfile
-from skills_env import Curriculum,SCHEMA
+from skills_env import Curriculum,SCHEMA, compatible_schema
 from skills_controls import controls,validate,atomic_json
 from train_skills import Store,RunLock
 
@@ -53,7 +53,7 @@ class TrainingController:
     record={'name':path.name,'running':self.running(path)}
     try:
      state,folder=self.snapshot(path)
-     if state.get('schema')!=SCHEMA:continue
+     if not compatible_schema(state.get('schema')):continue
      record.update(state);record['checkpoint']=folder.name
      try:record['display_name']=json.loads((path/'run_details.json').read_text(encoding='utf-8'))['display_name']
      except (OSError,ValueError,KeyError,TypeError):record['display_name']=path.name
@@ -101,10 +101,11 @@ class TrainingController:
     configs=self.root/'.ui-configs';configs.mkdir(exist_ok=True)
     config=configs/(name+'.json');atomic_json(config,settings)
     args+=['--curriculum',str(config)]
+    if data.get('fast_servo',True):args+=['--servo-profile','nameplate']
     initial=data.get('initial_run')
     if initial:
      initial_path=self.path(initial);source,_=self.snapshot(initial_path)
-     if source['schema']!=SCHEMA:raise ValueError('Incompatible initial model')
+     if not compatible_schema(source['schema']):raise ValueError('Incompatible initial model')
      physical=configs/(name+'.settings.json');atomic_json(physical,source['settings'])
      args+=['--initial-run',str(initial_path),'--config',str(physical)]
    if data.get('render'):args+=['--render']

@@ -62,3 +62,6 @@ Movement mode now samples the whole robot half, including near the robot end, wi
 
 ## GPU play and league
 The shared GPU page supports movement, self-play tournaments and historical leagues. See GPU_LEAGUE.md for heroic champion rankings, --performance, and unattended Linux service setup. GPU game physics and CPU worlds use the experimental planar proxy.
+
+## Tactical training update (2026-11-30)
+See [TACTICAL_TRAINING.md](TACTICAL_TRAINING.md) for goal-covering rewards, guided straight/bank shots, the new motor profile, and compatibility with older learned models. Select Guided shots in the webpage reward controls for self-play or league.

@@ -14,6 +14,7 @@ import mujoco
 import numpy as np
 from plotclock_demo import make_model, motor_targets, chain, P, BASE_Y, ARM_Z, TORQUE, wrap
 from table_demo import WIDTH, LENGTH, RADIUS
+from servo_profile import torque as servo_torque
 
 
 # These may be edited through --reward-config without changing physics.
@@ -42,6 +43,11 @@ class Settings:
     # Policy acts at 50 Hz; physics runs at 1000 Hz.
     control_dt: float = 0.02
     target_slew_rad_s: float = 0.75
+    motor_torque_nm: float = 2.4
+    motor_power_w: float = 750.0
+    motor_rated_rpm: float = 3000.0
+    servo_kp: float = 25.0
+    servo_kd: float = 4.0
     action_angle_rad: float = math.pi
     # Must match the PPO discount for the potential-based reward term.
     gamma: float = 0.99
@@ -76,8 +82,8 @@ class Settings:
             raise ValueError('Paddle diameter must be between 0.02 and 0.20 m.')
         if abs(self.spawn_center_x_m)+self.spawn_half_width_m > WIDTH/2-RADIUS-.01:
             raise ValueError('Puck spawn range crosses a side rail.')
-        if self.action_angle_rad > math.pi or self.target_slew_rad_s > 2:
-            raise ValueError('Commands support up to pi radians (180 degrees) from home and 2 rad/s target slew.')
+        if self.action_angle_rad > math.pi or self.target_slew_rad_s > self.motor_rated_rpm*math.pi/30:
+            raise ValueError('Commands support up to pi radians (180 degrees) from home and target slew no higher than rated motor speed.')
         if self.gamma >= 1 or not .001 <= self.control_dt <= .05:
             raise ValueError('Require gamma < 1 and control_dt between .001 and .05 s.')
         if abs(round(self.control_dt/.001)*.001-self.control_dt)>1e-9:
@@ -109,6 +115,8 @@ def training_model(settings, return_xml=False):
     for side in ('left','right'):
         joint=root.find(f".//joint[@name='{side}_motor']")
         limit=min(math.pi,settings.action_angle_rad+.05)
+        actuator=root.find(f".//motor[@name='{side}_drive']")
+        actuator.set('ctrlrange',f'{-settings.motor_torque_nm} {settings.motor_torque_nm}');actuator.set('forcerange',f'{-settings.motor_torque_nm} {settings.motor_torque_nm}')
         joint.set('limited','true');joint.set('range',f'{-limit} {limit}')
         # Preserve CAD link dimensions, replacing only the estimated mass.
         for body_name in (side+'_upper',side+'_lower'):
@@ -297,7 +305,7 @@ class AirHockeyEnv(gym.Env):
         for _ in range(self.frame_skip):
             for i,side in enumerate(('left','right')):
                 joint=self.data.joint(side+'_motor')
-                self.data.ctrl[i]=np.clip(25*(self.command[i]-joint.qpos[0])-4*joint.qvel[0],-TORQUE,TORQUE)
+                self.data.ctrl[i]=servo_torque(self.settings,self.command[i],joint.qpos[0],joint.qvel[0])
             mujoco.mj_step(self.model,self.data)
             # Check every physics step so brief puck/paddle impacts are not missed.
             substep_contact=False
@@ -358,7 +366,7 @@ class AirHockeyEnv(gym.Env):
         parts['chase']=self.settings.gamma*potential-self.previous_potential
         self.previous_potential=potential
         parts['time']=-self.settings.time_penalty_per_second*self.settings.control_dt
-        parts['effort']=-self.settings.effort_penalty_per_second*self.settings.control_dt*float(np.sum((self.data.ctrl/TORQUE)**2))
+        parts['effort']=-self.settings.effort_penalty_per_second*self.settings.control_dt*float(np.sum((self.data.ctrl/self.settings.motor_torque_nm)**2))
         self.done=terminated or truncated
         obs=self._obs()
         if invalid:

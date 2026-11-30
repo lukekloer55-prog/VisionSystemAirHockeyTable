@@ -19,17 +19,19 @@ def main():
     p.add_argument('--steps',type=int,default=0)
     p.add_argument('--curriculum',type=Path)
     p.add_argument('--seed',type=int,default=1)
+    p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
     args=p.parse_args()
+    if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if not 1<=args.num_envs<=256 or not 0<=args.cpu_envs<=min(32,os.cpu_count() or 1) or args.steps<0:p.error('GPU worlds 1..256; CPU worlds 0..available cores (max 32)')
     if args.resume and args.expand_joint_travel:p.error('Create a new stage to expand joint travel; existing runs retain their settings')
     if args.resume and args.initial_run:p.error('Resume and initial-run are mutually exclusive')
     from dataclasses import asdict
     import numpy as np
     import torch
-    from stable_baselines3 import PPO
+    from policy_compat import PPO
     from stable_baselines3.common.callbacks import BaseCallback
     from train_skills import RunLock,Store
-    from skills_env import Curriculum,SCHEMA
+    from skills_env import Curriculum,SCHEMA, compatible_schema
     from airhockey_env import Settings
     from skills_controls import atomic_json,validate
     from mjx_movement import MJXMovement
@@ -53,12 +55,15 @@ def main():
                 initial=src/'latest.zip';settings=Settings(**info.get('settings',{'action_angle_rad':.30})).validate()
             else:
                 info,folder=Store(src).load()
-                if info.get('schema')!=SCHEMA or info.get('mode')!='movement' or info.get('geometry')!=json.loads(geometry_file.read_text()):p.error('Source must be a movement run with matching geometry')
+                if not compatible_schema(info.get('schema')) or info.get('mode')!='movement' or info.get('geometry')!=json.loads(geometry_file.read_text()):p.error('Source must be a movement run with matching geometry')
                 initial=folder/'champion.zip';settings=Settings(**info['settings']).validate()
             if not initial.exists():p.error('Source checkpoint missing')
             lineage={'source_run':str(src.resolve()),'source_checkpoint':str(initial)}
         run.mkdir(parents=True,exist_ok=False)
         meta={'schema':'mjx-movement-experimental-v1','targets':'whole_robot_half_v1','experimental':True,'geometry_hash':geometry_hash,'lineage':lineage}
+    if args.servo_profile=='nameplate':
+        from servo_profile import nameplate
+        settings=nameplate(settings)
     original_action_scale=settings.action_angle_rad
     if args.expand_joint_travel:settings.action_angle_rad=math.pi
     settings.validate()
@@ -68,7 +73,7 @@ def main():
         curriculum_file=run/'curriculum.json'
         curriculum=Curriculum(**json.loads(curriculum_file.read_text())) if curriculum_file.exists() else Curriculum(**json.loads(args.curriculum.read_text())) if args.curriculum else Curriculum()
         curriculum.validate();atomic_json(curriculum_file,asdict(curriculum))
-        meta.update(num_envs=args.num_envs,cpu_envs=args.cpu_envs,total_envs=args.num_envs+args.cpu_envs,settings=asdict(settings),curriculum=asdict(curriculum),backend='Shared PPO: MJX GPU + CPU MuJoCo' if args.cpu_envs else 'MJX physics / CPU PPO')
+        meta.update(observation_size=36,num_envs=args.num_envs,cpu_envs=args.cpu_envs,total_envs=args.num_envs+args.cpu_envs,settings=asdict(settings),curriculum=asdict(curriculum),backend='Shared PPO: MJX GPU + CPU MuJoCo' if args.cpu_envs else 'MJX physics / CPU PPO')
         atomic_json(run/'mjx_run.json',meta)
         from train_gpu_league import heartbeat
         heartbeat(run)

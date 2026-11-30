@@ -14,7 +14,7 @@ class WorkerEnv(SkillsEnv):
     def configure_training(self, curriculum, opponent_path):
         if asdict(self.curriculum)!=curriculum:self.set_curriculum(Curriculum(**curriculum))
         if opponent_path != getattr(self,'_opponent_path',None):
-            from stable_baselines3 import PPO
+            from policy_compat import PPO
             self.opponent=PPO.load(opponent_path,device='cpu') if opponent_path else None
             self._opponent_path=opponent_path
 

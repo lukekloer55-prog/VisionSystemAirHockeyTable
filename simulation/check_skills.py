@@ -13,7 +13,7 @@ from table_demo import LENGTH,RADIUS
 class Tests(unittest.TestCase):
  def test_targets_and_schema(self):
   e=SkillsEnv();o,_=e.reset(seed=4)
-  self.assertEqual(o.shape,(24,))
+  self.assertEqual(o.shape,(36,))
   for _ in range(100):
    t=e.sample_target();self.assertTrue(e.target_valid(t));self.assertLess(t[1],0)
   e.close()

@@ -13,8 +13,8 @@ def main():
     from stable_baselines3 import PPO
     gpu=MJXMovement(2,args.device);env=HybridMovement(gpu,1,Settings(),Curriculum(),123)
     try:
-        obs=env.reset();assert obs.shape==(3,24)
-        obs,r,d,infos=env.step(np.zeros((3,2)));assert obs.shape==(3,24) and len(infos)==3 and np.isfinite(r).all()
+        obs=env.reset();assert obs.shape==(3,36)
+        obs,r,d,infos=env.step(np.zeros((3,2)));assert obs.shape==(3,36) and len(infos)==3 and np.isfinite(r).all()
         assert not np.array_equal(obs[0,:2],obs[2,:2])
         samples=env.cpu.env_method('live_state');assert len(samples)==1 and len(samples[0])==3
         env.set_curriculum(Curriculum(movement_seconds=.02,target_hold_seconds=.01))
