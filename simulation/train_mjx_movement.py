@@ -34,6 +34,7 @@ def main():
     from skills_env import Curriculum,SCHEMA, compatible_schema
     from airhockey_env import Settings
     from skills_controls import atomic_json,validate
+    from model_source import load_source,geometry_matches
     from mjx_movement import MJXMovement
     from hybrid_movement import HybridMovement
     torch.set_num_threads(1)
@@ -42,22 +43,15 @@ def main():
     settings=Settings();initial=None;lineage=None;run=args.run_dir
     if args.resume:
         meta=json.loads((run/'mjx_run.json').read_text())
-        if meta.get('geometry_hash')!=geometry_hash or meta.get('schema')!='mjx-movement-experimental-v1':p.error('Geometry/schema mismatch')
+        if not geometry_matches(meta) or meta.get('schema')!='mjx-movement-experimental-v1':p.error('Geometry/schema mismatch')
         initial=run/'latest.zip'
         if not initial.exists():p.error('No checkpoint to resume')
         settings=Settings(**meta.get('settings',{'action_angle_rad':.30})).validate()
     else:
         if args.initial_run:
             src=args.initial_run
-            if (src/'mjx_run.json').exists():
-                info=json.loads((src/'mjx_run.json').read_text())
-                if info.get('geometry_hash')!=geometry_hash:p.error('Source geometry mismatch')
-                initial=src/'latest.zip';settings=Settings(**info.get('settings',{'action_angle_rad':.30})).validate()
-            else:
-                info,folder=Store(src).load()
-                if not compatible_schema(info.get('schema')) or info.get('mode')!='movement' or info.get('geometry')!=json.loads(geometry_file.read_text()):p.error('Source must be a movement run with matching geometry')
-                initial=folder/'champion.zip';settings=Settings(**info['settings']).validate()
-            if not initial.exists():p.error('Source checkpoint missing')
+            info,initial=load_source(src)
+            settings=Settings(**info['settings']).validate()
             lineage={'source_run':str(src.resolve()),'source_checkpoint':str(initial)}
         run.mkdir(parents=True,exist_ok=False)
         meta={'schema':'mjx-movement-experimental-v1','targets':'whole_robot_half_v1','experimental':True,'geometry_hash':geometry_hash,'lineage':lineage}
@@ -73,7 +67,7 @@ def main():
         curriculum_file=run/'curriculum.json'
         curriculum=Curriculum(**json.loads(curriculum_file.read_text())) if curriculum_file.exists() else Curriculum(**json.loads(args.curriculum.read_text())) if args.curriculum else Curriculum()
         curriculum.validate();atomic_json(curriculum_file,asdict(curriculum))
-        meta.update(observation_size=36,num_envs=args.num_envs,cpu_envs=args.cpu_envs,total_envs=args.num_envs+args.cpu_envs,settings=asdict(settings),curriculum=asdict(curriculum),backend='Shared PPO: MJX GPU + CPU MuJoCo' if args.cpu_envs else 'MJX physics / CPU PPO')
+        meta.update(geometry=json.loads(geometry_file.read_text()),observation_size=36,num_envs=args.num_envs,cpu_envs=args.cpu_envs,total_envs=args.num_envs+args.cpu_envs,settings=asdict(settings),curriculum=asdict(curriculum),backend='Shared PPO: MJX GPU + CPU MuJoCo' if args.cpu_envs else 'MJX physics / CPU PPO')
         atomic_json(run/'mjx_run.json',meta)
         from train_gpu_league import heartbeat
         heartbeat(run)

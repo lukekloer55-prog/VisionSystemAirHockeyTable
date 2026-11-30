@@ -25,5 +25,6 @@
   "bank_goal_bonus": 2.0,
   "shot_speed_m_s": 1.5,
   "approach_speed_m_s": 1.0,
-  "planning_horizon_s": 0.6
+  "planning_horizon_s": 0.6,
+  "center_crossing_cost": 20.0
 }

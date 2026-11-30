@@ -13,6 +13,7 @@ COMMON={
  'closing_cost':('Narrow-link penalty strength',0,30,.25),
  'min_tip_angle_deg':('Start narrow-link penalty below (degrees)',5,120,1),
  'failure_cost':('Arm / physics failure penalty',0,100,1),
+ 'center_crossing_cost':('Paddle beyond center line / metre / second',0,100,1),
 }
 MOVEMENT={
  'reach_reward':('Reach and settle at target',0,100,1),
@@ -42,6 +43,9 @@ def controls(mode):
 
 def validate(mode,values):
  fields=controls(mode)
+ # Pending reward edits written before the new slider remain loadable.
+ if isinstance(values,dict) and set(values)==set(fields)-{'center_crossing_cost'}:
+  values={**values,'center_crossing_cost':Curriculum().center_crossing_cost}
  if not isinstance(values,dict) or set(values)!=set(fields):raise ValueError('Send every visible reward field together')
  for name,value in values.items():
   _,low,high,_=fields[name]

@@ -30,6 +30,7 @@ class Curriculum:
     closing_cost: float = 4.0
     min_tip_angle_deg: float = 35.0
     failure_cost: float = 20.0
+    center_crossing_cost: float = 20.0
     goal_reward: float = 30.0
     contact_reward: float = .5
     pursuit_cost: float = .2
@@ -46,7 +47,7 @@ class Curriculum:
     approach_speed_m_s: float = 1.0
     planning_horizon_s: float = .6
     def validate(self):
-        weights={'reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
+        weights={'center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
         for k,v in asdict(self).items():
             if not math.isfinite(v) or v<0 or (v==0 and k not in weights):
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
@@ -251,13 +252,15 @@ class SkillsEnv(gym.Env):
         mujoco.mj_forward(self.model,self.data);self.steps+=1;self.travel+=travel
         pad,speed=self.paddle(0);angle=self.tip_angle(0)
         invalid=not np.isfinite(self.data.qpos).all() or not np.isfinite(self.data.qvel).all() or any(w.number for w in self.data.warning)
-        failures=[]
+        failures=[];center_overshoot=[]
         for side in range(sides):
             pp,_=self.paddle(side);prefix=self._prefix(side);r=self.settings.paddle_diameter_m/2
             gap=np.linalg.norm(self.data.site(prefix+'left_tip').xpos-self.data.site(prefix+'right_tip').xpos)
-            failures.append(bool(gap>.002 or abs(pp[0])>WIDTH/2-r or not -LENGTH/2+r<=pp[1]<=-r))
+            center_overshoot.append(max(0.,float(pp[1])+r))
+            failures.append(bool(gap>.002 or abs(pp[0])>WIDTH/2-r or not -LENGTH/2+r<=pp[1]<=LENGTH/2-r))
         parts={'time':-self.curriculum.time_cost*dt,'joint_travel':-self.curriculum.joint_travel_cost*travel,
                'closing':-self.curriculum.closing_cost*dt*max(0,1-angle/self.curriculum.min_tip_angle_deg)**2}
+        parts['center_crossing']=-self.curriculum.center_crossing_cost*dt*center_overshoot[0]
         terminated=bool(invalid or any(failures));winner=None;outcome='running';success=False
         if self.mode=='movement':
             dist=np.linalg.norm(pad-self.target)
@@ -309,7 +312,7 @@ class SkillsEnv(gym.Env):
         self.done=terminated or truncated
         obs=np.nan_to_num(self.observation(),nan=0,posinf=0,neginf=0)
         reward=float(np.nan_to_num(sum(parts.values()),nan=-self.curriculum.failure_cost))
-        return obs,reward,terminated,truncated,{'outcome':outcome,'winner':winner,'is_success':(winner==0 if self.mode=='game' else success),'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
+        return obs,reward,terminated,truncated,{'outcome':outcome,'winner':winner,'is_success':(winner==0 if self.mode=='game' else success),'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
 
     def render(self):
         if self.render_mode!='human':return

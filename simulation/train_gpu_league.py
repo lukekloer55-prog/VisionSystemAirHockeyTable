@@ -85,15 +85,9 @@ def main():
                 settings=Settings();curr=Curriculum(**json.loads(args.curriculum.read_text())).validate() if args.curriculum else Curriculum();source_model=None;lineage=None
                 if args.initial_run:
                     src=args.initial_run
-                    if (src/'CURRENT.json').exists():
-                        source,sf=Store(src).load()
-                        if source.get('geometry')!=geometry or not compatible_schema(source.get('schema')):p.error('Initial model geometry/schema mismatch')
-                        settings=Settings(**source['settings']);source_model=sf/'champion.zip'
-                    else:
-                        import hashlib
-                        source=json.loads((src/'mjx_run.json').read_text())
-                        if source.get('geometry_hash')!=hashlib.sha256(Path(__file__).with_name('plotclock_geometry.json').read_bytes()).hexdigest():p.error('Initial model geometry mismatch')
-                        settings=Settings(**source.get('settings',{'action_angle_rad':.3}));source_model=src/'latest.zip'
+                    from model_source import load_source
+                    source,source_model=load_source(src)
+                    settings=Settings(**source['settings'])
                     lineage={'run':str(src.resolve()),'checkpoint':str(source_model)}
                 if args.servo_profile=='nameplate':
                     from servo_profile import nameplate
