@@ -18,6 +18,13 @@ def heartbeat(run):
         except OSError:pass
 
 def evaluate(env,a,b,seed,rallies,stop):
+    previous=[getattr(e,'evaluation',False) for e in env.envs]
+    for e in env.envs:e.evaluation=True
+    try:return _evaluate(env,a,b,seed,rallies,stop)
+    finally:
+        for e,value in zip(env.envs,previous):e.evaluation=value
+
+def _evaluate(env,a,b,seed,rallies,stop):
     """Paired serves and swapped sides; every rally counted once before auto-reset."""
     scores=[0,0];outcomes={};finished=0
     while finished<rallies:
@@ -125,7 +132,12 @@ def main():
             for e in arena.envs:e.set_curriculum(curr)
             start_round=state['round'];last_live=[0.]
             class Callback(BaseCallback):
+                def _on_training_end(self):
+                    from episode_diagnostics import record
+                    record(run,{},force=True)
                 def _on_step(self):
+                    from episode_diagnostics import record
+                    record(run,self.locals)
                     heartbeat(run)
                     if (run/'WATCH').exists() and time.monotonic()-last_live[0]>.2:
                         last_live[0]=time.monotonic();frames=[(e.data.qpos.copy(),e.data.qvel.copy(),e.target.copy()) for e in gpu.envs[:2]];labels=['GPU '+str(i+1) for i in range(len(frames))]

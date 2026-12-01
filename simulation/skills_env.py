@@ -31,6 +31,11 @@ class Curriculum:
     min_tip_angle_deg: float = 35.0
     failure_cost: float = 20.0
     center_crossing_cost: float = 20.0
+    braking_cost: float = 2.0
+    settling_reward: float = 2.0
+    movement_stage: float = 0.0
+    game_drill: float = 0.0
+    drill_speed_m_s: float = .4
     goal_reward: float = 30.0
     contact_reward: float = .5
     pursuit_cost: float = .2
@@ -47,10 +52,12 @@ class Curriculum:
     approach_speed_m_s: float = 1.0
     planning_horizon_s: float = .6
     def validate(self):
-        weights={'center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
+        weights={'braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
         for k,v in asdict(self).items():
             if not math.isfinite(v) or v<0 or (v==0 and k not in weights):
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
+        if self.movement_stage not in (0,1,2):raise ValueError('Movement stage must be 0, 1 or 2')
+        if self.game_drill not in (0,1,2,3):raise ValueError('Game drill must be 0..3')
         if self.shot_guidance not in (0,1):raise ValueError('Shot guidance must be 0 or 1')
         if self.target_hold_seconds>self.movement_seconds:raise ValueError('Target hold must fit within a movement episode')
         if not 5<=self.min_tip_angle_deg<=150: raise ValueError('Tip angle must be 5..150 degrees')
@@ -151,13 +158,16 @@ class SkillsEnv(gym.Env):
     def puck(self,side=0):
         sign=1 if side==0 else -1
         return np.array([self.data.joint('puck_'+a).qpos[0] for a in ('x','y')])*sign,np.array([self.data.joint('puck_'+a).qvel[0] for a in ('x','y')])*sign
+    def guided(self):return bool(self.curriculum.shot_guidance or self.curriculum.game_drill in (2,3))
+
     def advice(self,side=0):
         from tactics import plan
         cache=getattr(self,'_advice_cache',{})
         if side not in cache:
             p,v=self.puck(side);pad,_=self.paddle(side);other,ov=self.paddle(1-side)
             cache[side]=plan(p,v,pad,-other,-ov,self.settings.paddle_diameter_m/2,
-                self.curriculum.shot_speed_m_s,self.curriculum.approach_speed_m_s,self.curriculum.planning_horizon_s)
+                self.curriculum.shot_speed_m_s,self.curriculum.approach_speed_m_s,self.curriculum.planning_horizon_s,
+                shot_kinds=([0] if self.curriculum.game_drill==2 else [-1,1] if self.curriculum.game_drill==3 else None) if not (getattr(self,'unlimited_rally',False) or getattr(self,'evaluation',False)) else None)
         self._advice_cache=cache
         return cache[side]
 
@@ -178,14 +188,21 @@ class SkillsEnv(gym.Env):
             other,otherv=self.paddle(1-side);other=-other;otherv=-otherv
         else:other=otherv=np.zeros(2)
         duration=self.curriculum.movement_seconds if self.mode=='movement' else self.curriculum.rally_seconds
-        extra=self.advice(side).features() if self.mode=='game' and self.curriculum.shot_guidance else np.zeros(12)
+        extra=self.advice(side).features() if self.mode=='game' and self.guided() else np.zeros(12)
         return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement'),*extra],np.float32)
 
     def sample_target(self):
         lo=self.workspace.min(axis=0);hi=self.workspace.max(axis=0);pad,_=self.paddle(0)
         r=self.settings.paddle_diameter_m/2
         for _ in range(10000):
-            p=self.np_random.uniform(lo,hi)
+            stage=self.curriculum.movement_stage
+            radius=.18 if stage==1 else .40 if stage==2 else None
+            p=self.np_random.uniform(np.maximum(lo,pad-radius),np.minimum(hi,pad+radius)) if radius else self.np_random.uniform(lo,hi)
+            if radius and np.linalg.norm(p-pad)>radius:continue
+            if stage:
+                try:q=motor_targets(p-[0,BASE_Y])
+                except ValueError:continue
+                if np.max(np.abs(q))>self.settings.action_angle_rad:continue
             if abs(p[0])<WIDTH/2-r and -LENGTH/2+r<p[1]<-r and self.target_valid(p) and np.linalg.norm(p-pad)>.04:return p
         raise RuntimeError('Cannot sample a movement target inside the robot half')
 
@@ -207,6 +224,17 @@ class SkillsEnv(gym.Env):
         vx=self.np_random.uniform(-.12,.12);vy=self.np_random.choice([-1,1])*self.np_random.uniform(.6,.9)
         self.data.joint('puck_x').qvel[0]=vx if self.mode=='game' else 0
         self.data.joint('puck_y').qvel[0]=vy if self.mode=='game' else 0
+        # Evaluation games always keep balanced ordinary serves.
+        if self.mode=='game' and not (getattr(self,'unlimited_rally',False) or getattr(self,'evaluation',False)):
+            drill=self.curriculum.game_drill
+            if drill==1:
+                self.data.joint('puck_y').qpos[0]=.25
+                self.data.joint('puck_y').qvel[0]=-self.curriculum.drill_speed_m_s
+                self.data.joint('puck_x').qvel[0]=self.np_random.uniform(-.08,.08)
+            elif drill in (2,3):
+                self.data.joint('puck_y').qpos[0]=-.35
+                self.data.joint('puck_x').qvel[0]=0
+                self.data.joint('puck_y').qvel[0]=0
         mujoco.mj_forward(self.model,self.data)
         if self.mode=='movement':
             self.target=self.sample_target();self.data.mocap_pos[0]=[*self.target,.025]
@@ -252,12 +280,14 @@ class SkillsEnv(gym.Env):
         mujoco.mj_forward(self.model,self.data);self.steps+=1;self.travel+=travel
         pad,speed=self.paddle(0);angle=self.tip_angle(0)
         invalid=not np.isfinite(self.data.qpos).all() or not np.isfinite(self.data.qvel).all() or any(w.number for w in self.data.warning)
-        failures=[];center_overshoot=[]
+        failures=[];failure_reasons=[];center_overshoot=[]
         for side in range(sides):
             pp,_=self.paddle(side);prefix=self._prefix(side);r=self.settings.paddle_diameter_m/2
             gap=np.linalg.norm(self.data.site(prefix+'left_tip').xpos-self.data.site(prefix+'right_tip').xpos)
             center_overshoot.append(max(0.,float(pp[1])+r))
-            failures.append(bool(gap>.002 or abs(pp[0])>WIDTH/2-r or not -LENGTH/2+r<=pp[1]<=LENGTH/2-r))
+            outside=bool(abs(pp[0])>WIDTH/2-r or not -LENGTH/2+r<=pp[1]<=LENGTH/2-r)
+            failures.append(bool(gap>.002 or outside))
+            failure_reasons.append('linkage_separation' if gap>.002 else 'table_exit' if outside else None)
         parts={'time':-self.curriculum.time_cost*dt,'joint_travel':-self.curriculum.joint_travel_cost*travel,
                'closing':-self.curriculum.closing_cost*dt*max(0,1-angle/self.curriculum.min_tip_angle_deg)**2}
         parts['center_crossing']=-self.curriculum.center_crossing_cost*dt*center_overshoot[0]
@@ -265,6 +295,12 @@ class SkillsEnv(gym.Env):
         if self.mode=='movement':
             dist=np.linalg.norm(pad-self.target)
             parts['progress']=self.curriculum.progress_weight*(old_dist-dist)
+            # Penalize speed only near the destination, not useful fast travel.
+            proximity=max(0.,1-float(dist)/.15)
+            excess=max(0.,float(np.linalg.norm(speed))-self.curriculum.target_speed_limit_m_s)
+            parts['braking']=-self.curriculum.braking_cost*dt*proximity*min(excess,5.)**2
+            if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(speed)<=self.curriculum.target_speed_limit_m_s:
+                parts['settling']=self.curriculum.settling_reward*dt
             self.hold=self.hold+dt if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(speed)<=self.curriculum.target_speed_limit_m_s else 0.
             success=self.hold>=self.curriculum.target_hold_seconds
             if success:parts['target']=self.curriculum.reach_reward;terminated=True;outcome='target_reached'
@@ -296,7 +332,7 @@ class SkillsEnv(gym.Env):
             # Waiting is correct when already covering the goal or set for contact.
             if distance>.08 and np.linalg.norm(speed)<.03:
                 parts['idle']=-self.curriculum.idle_cost*dt
-            if self.curriculum.shot_guidance and hits[0] and old is not None and old.valid:
+            if self.guided() and hits[0] and old is not None and old.valid:
                 alignment=max(0.,float(v@old.direction/max(np.linalg.norm(v),1e-9)))
                 paid=min(self.hit_budget[0],self.curriculum.shot_alignment_reward*alignment)
                 parts['shot_alignment']=paid;self.hit_budget[0]-=paid
@@ -312,7 +348,7 @@ class SkillsEnv(gym.Env):
         self.done=terminated or truncated
         obs=np.nan_to_num(self.observation(),nan=0,posinf=0,neginf=0)
         reward=float(np.nan_to_num(sum(parts.values()),nan=-self.curriculum.failure_cost))
-        return obs,reward,terminated,truncated,{'outcome':outcome,'winner':winner,'is_success':(winner==0 if self.mode=='game' else success),'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
+        return obs,reward,terminated,truncated,{'outcome':outcome,'failure_reasons':failure_reasons,'paddle_speed_m_s':float(np.linalg.norm(speed)),'winner':winner,'is_success':(winner==0 if self.mode=='game' else success),'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
 
     def render(self):
         if self.render_mode!='human':return
@@ -320,7 +356,7 @@ class SkillsEnv(gym.Env):
             import mujoco.viewer as mv
             self.viewer=mv.launch_passive(self.model,self.data)
             self.viewer.cam.lookat[:]=[0,0,0];self.viewer.cam.distance=3.;self.viewer.cam.azimuth=90;self.viewer.cam.elevation=-70
-        if self.mode=='game' and self.curriculum.shot_guidance:
+        if self.mode=='game' and self.guided():
             self.draw_advice(self.viewer.user_scn)
         self.viewer.sync()
 

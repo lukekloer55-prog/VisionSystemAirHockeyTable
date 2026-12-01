@@ -47,7 +47,12 @@ def learn_candidate(job,stop_event):
         learner=PPO.load(job['model'],env=env,device='cpu')
         learner.set_random_seed(job['seed'])
         class Callback(BaseCallback):
+            def _on_training_end(self):
+                from episode_diagnostics import record
+                record(job['run'],{},force=True)
             def _on_step(self):
+                from episode_diagnostics import record
+                record(job['run'],self.locals)
                 if stop_event.is_set() or Path(job['run'],'STOP').exists():return False
                 if job['render']:
                     if not all(env.env_method('preview')):stop_event.set();return False

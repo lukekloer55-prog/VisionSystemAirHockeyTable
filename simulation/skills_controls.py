@@ -16,10 +16,15 @@ COMMON={
  'center_crossing_cost':('Paddle beyond center line / metre / second',0,100,1),
 }
 MOVEMENT={
+ 'movement_stage':('Movement stage: 0 full half / 1 nearby / 2 wider targets',0,2,1),
+ 'braking_cost':('Excess speed near movement target penalty',0,20,.1),
+ 'settling_reward':('Holding still at movement target / second',0,10,.1),
  'reach_reward':('Reach and settle at target',0,100,1),
  'progress_weight':('Progress toward target / metre',0,50,.5),
 }
 GAME={
+ 'game_drill':('Practice: 0 full play / 1 defense / 2 straight shots / 3 bank shots',0,3,1),
+ 'drill_speed_m_s':('Defense drill incoming puck speed (m/s)',.1,2,.1),
  'shot_guidance':('Play mode: 0 autonomous / 1 guided straight + bank shots',0,1,1),
  'defense_cost':('Distance from goal-cover position / metre / second',0,20,.1),
  'behind_cost':('Puck behind paddle penalty / metre / second',0,20,.1),
@@ -43,13 +48,15 @@ def controls(mode):
 
 def validate(mode,values):
  fields=controls(mode)
- # Pending reward edits written before the new slider remain loadable.
- if isinstance(values,dict) and set(values)==set(fields)-{'center_crossing_cost'}:
-  values={**values,'center_crossing_cost':Curriculum().center_crossing_cost}
+ # Accept older complete forms, filling only fields introduced by later versions.
+ added={'center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
+ if isinstance(values,dict) and set(fields)-added <= set(values) <= set(fields):
+  defaults=asdict(Curriculum());values={**{k:defaults[k] for k in set(fields)-set(values)},**values}
  if not isinstance(values,dict) or set(values)!=set(fields):raise ValueError('Send every visible reward field together')
  for name,value in values.items():
   _,low,high,_=fields[name]
   if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not low<=value<=high:raise ValueError(f'{name} must be between {low} and {high}')
+ Curriculum(**values).validate()
  return values
 
 def atomic_json(path,data):

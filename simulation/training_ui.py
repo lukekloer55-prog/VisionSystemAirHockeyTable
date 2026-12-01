@@ -70,6 +70,8 @@ class TrainingController:
     record['save_pending']=(path/'SAVE').exists()
     record['stop_pending']=(path/'STOP').exists()
     if path==self.owned_run and self.process is not None:record['exit_code']=self.process.poll()
+    from episode_diagnostics import summary
+    record['diagnostics']=summary(path)
     runs.append(record)
    return {'runs':runs,'model_sources':[r for r in runs if r.get('checkpoint')]+model_sources,'root':str(self.root),'cpu_count':min(32,os.cpu_count() or 1),'defaults':asdict(Curriculum()),'controls':{m:controls(m) for m in ('movement','selfplay','league')}}
  def _logs(self,process,path):

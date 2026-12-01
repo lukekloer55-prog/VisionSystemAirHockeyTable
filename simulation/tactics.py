@@ -47,7 +47,7 @@ class Advice:
         return np.asarray([*self.defend,*self.target,*self.strike_velocity,
                            *self.contact,self.time,self.clearance,self.kind,float(self.valid)],np.float32)
 
-def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,horizon=.6):
+def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,horizon=.6,shot_kinds=None):
     p,v,pad,other,other_v=map(lambda a:np.asarray(a,float),(p,v,pad,other,other_v))
     defend_y=-LENGTH/2+paddle_radius+.08
     t=(defend_y-p[1])/v[1] if v[1]<-.02 else 0.
@@ -61,7 +61,7 @@ def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,ho
     # Evaluate all time / goal / bank candidates together: keeps advice overhead
     # manageable when hundreds of MJX worlds request it on the CPU.
     delays,gxs,kinds=np.meshgrid(np.linspace(0,horizon,5),
-        [-.127+RADIUS+.008,0.,.127-RADIUS-.008],[0,-1,1],indexing='ij')
+        [-.127+RADIUS+.008,0.,.127-RADIUS-.008],([0,-1,1] if shot_kinds is None else shot_kinds),indexing='ij')
     delay=delays.ravel();gx=gxs.ravel();kind=kinds.ravel();half=WIDTH/2-RADIUS
     contacts=p[None,:]+delay[:,None]*v
     cells=np.floor((contacts[:,0]+half)/(2*half)).astype(int)

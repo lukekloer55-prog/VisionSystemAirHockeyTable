@@ -78,6 +78,11 @@ class Store:
 
 
 def play_match(env,a,b,seed,rallies=8,stop=lambda:False,render=False):
+    previous=getattr(env,'evaluation',False);env.evaluation=True
+    try:return _play_match(env,a,b,seed,rallies,stop,render)
+    finally:env.evaluation=previous
+
+def _play_match(env,a,b,seed,rallies=8,stop=lambda:False,render=False):
     """Paired serve seeds with swapped ends; only goals/arm forfeits score points."""
     scores=[0,0];outcomes={}
     for index in range(rallies):
@@ -144,7 +149,12 @@ def main():
     def stop():return stopped[0] or (run/'STOP').exists()
     class Callback(BaseCallback):
         def __init__(self,env):super().__init__();self.env=env;self.last=time.monotonic();self.history=deque(maxlen=100)
+        def _on_training_end(self):
+            from episode_diagnostics import record
+            record(run,{},force=True)
         def _on_step(self):
+            from episode_diagnostics import record
+            record(run,self.locals)
             for done,info in zip(self.locals.get('dones',[]),self.locals.get('infos',[])):
                 if done:self.history.append({'outcome':info.get('outcome'),'success':bool(info.get('is_success')) if self.env.mode=='movement' else info.get('outcome')=='goal' and info.get('winner')==0,'travel_rad':info.get('joint_travel_rad'), 'reward':info.get('episode',{}).get('r')})
             if args.render:

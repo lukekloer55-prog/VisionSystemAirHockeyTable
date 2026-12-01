@@ -81,7 +81,12 @@ def main():
             model.save(run/'pending.zip');os.replace(run/'pending.zip',run/'latest.zip');progress()
             if (run/'SAVE').exists():(run/'SAVE').unlink()
         class Callback(BaseCallback):
+            def _on_training_end(self):
+                from episode_diagnostics import record
+                record(run,{},force=True)
             def _on_step(self):
+                from episode_diagnostics import record
+                record(run,self.locals)
                 heartbeat(run)
                 now=time.monotonic()
                 if now-last_view[0]>.2:

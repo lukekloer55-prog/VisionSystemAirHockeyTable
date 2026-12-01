@@ -27,6 +27,8 @@ def state(c):
                     except (OSError,subprocess.TimeoutExpired):pass
             if c.owned_run==path and c.process is not None and not row['running']:row['exit_code']=c.process.poll()
             if (path/'league_game.json').exists():row['league_game']=json.loads((path/'league_game.json').read_text())
+            from episode_diagnostics import summary
+            row['diagnostics']=summary(path)
             runs.append(row)
         except (ValueError,OSError):continue
     pending=getattr(c,'gpu_launch',None)
