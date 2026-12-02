@@ -93,11 +93,11 @@ def main():
                     last_view[0]=now
                     if (run/'WATCH').exists():
                         frames=[];labels=[]
-                        for i,e in enumerate(gpu.envs[:2]):frames.append((e.data.qpos.copy(),e.data.qvel.copy(),e.target.copy()));labels.append('GPU '+str(i+1))
+                        for i,e in enumerate(gpu.envs[:2]):frames.append((e.data.qpos.copy(),e.data.qvel.copy(),e.target.copy(),list(e.controlled_contacts)));labels.append('GPU '+str(i+1))
                         if args.cpu_envs:
                             frames+=env.cpu.env_method('live_state',indices=list(range(min(2,args.cpu_envs))))
                             labels+=['CPU '+str(i+1) for i in range(min(2,args.cpu_envs))]
-                        with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([x[0] for x in frames]),qvel=np.array([x[1] for x in frames]),target=np.array([x[2] for x in frames]),labels=np.array(labels),updated=time.time())
+                        with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([x[0] for x in frames]),qvel=np.array([x[1] for x in frames]),target=np.array([x[2] for x in frames]),labels=np.array(labels),controlled_contacts=np.array([x[3] for x in frames]),updated=time.time())
                         os.replace(run/'live.pending',run/'live.npz')
                 if self.n_calls%50==0:progress()
                 if (run/'SAVE').exists():save()

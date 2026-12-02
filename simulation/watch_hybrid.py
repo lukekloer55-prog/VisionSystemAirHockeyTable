@@ -26,11 +26,11 @@ def main():
                     while len(envs)<len(frames['qpos']):create()
                     for i,e in enumerate(envs):
                         if i>=len(frames['qpos']):break
-                        e._advice_cache={};e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.data.mocap_pos[0]=[*frames['target'][i],.025];mujoco.mj_forward(e.model,e.data)
+                        e.controlled_contacts=list(frames['controlled_contacts'][i]) if 'controlled_contacts' in frames else [False,False];e._advice_cache={};e._prediction_cache={};e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.data.mocap_pos[0]=[*frames['target'][i],.025];mujoco.mj_forward(e.model,e.data)
                 for i,e in enumerate(envs):
                     e.render()
                     age=time.time()-float(frames['updated'])
-                    e.viewer.set_texts((None,None,str(frames['labels'][i]),'Live sampled state' if age<2 else 'Waiting for next state / trainer stopped'))
+                    e.viewer.set_texts((None,None,str(frames['labels'][i]),('Live: '+('DEFEND' if e.defending() else 'ATTACK') if e.mode=='game' else 'Live sampled state') if age<2 else 'Waiting for next state / trainer stopped'))
                 time.sleep(.03)
         else:
             from policy_compat import PPO

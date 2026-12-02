@@ -47,7 +47,7 @@ class Advice:
         return np.asarray([*self.defend,*self.target,*self.strike_velocity,
                            *self.contact,self.time,self.clearance,self.kind,float(self.valid)],np.float32)
 
-def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,horizon=.6,shot_kinds=None):
+def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,horizon=.6,shot_kinds=None,defending=None):
     p,v,pad,other,other_v=map(lambda a:np.asarray(a,float),(p,v,pad,other,other_v))
     defend_y=-LENGTH/2+paddle_radius+.08
     t=(defend_y-p[1])/v[1] if v[1]<-.02 else 0.
@@ -55,7 +55,7 @@ def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,ho
     defend=np.array([np.clip(x,-.127,.127),defend_y])
     base=Advice(defend,defend.copy(),p.copy(),np.zeros(2),np.zeros(2),[])
     # Stay home while the puck is across the centre line; cover its return.
-    if p[1]>=0:return base
+    if p[1]>=0 or defending is True:return base
     base.defending=False
     base.target=np.clip(p,[-WIDTH/2+paddle_radius,-LENGTH/2+paddle_radius],[WIDTH/2-paddle_radius,-paddle_radius])
     # Evaluate all time / goal / bank candidates together: keeps advice overhead
@@ -101,3 +101,37 @@ def plan(p,v,pad,other,other_v,paddle_radius,shot_speed=1.5,approach_speed=1.,ho
     path.append(goals[i].copy())
     return Advice(defend,centers[i],contacts[i],normal[i]*normal_speed[i],direction[i],path,
                   float(delay[i]),float(clearance[i]),int(kind[i]),bool(feasible[i] and clearance[i]>.01),False)
+
+
+def puck_path(position,velocity,horizon=1.5):
+    """Piecewise constant-velocity forecast; reflect rails, stop at the goal mouth.
+    Returns points and arrival times. No future paddle contacts are assumed.
+    """
+    p=np.asarray(position,float).copy();v=np.asarray(velocity,float).copy()
+    points=[p.copy()];times=[0.];elapsed=0.
+    hx=WIDTH/2-RADIUS;hy=LENGTH/2-RADIUS
+    if not np.isfinite(p).all() or not np.isfinite(v).all() or abs(p[0])>hx or abs(p[1])>LENGTH/2+RADIUS:return np.array(points),np.array(times)
+    if np.linalg.norm(v)<.02:return np.array(points),np.array(times)
+    for _ in range(32):
+        tx=((hx if v[0]>0 else -hx)-p[0])/v[0] if abs(v[0])>1e-9 else np.inf
+        ty=((hy if v[1]>0 else -hy)-p[1])/v[1] if abs(v[1])>1e-9 else np.inf
+        dt=min(max(0.,tx),max(0.,ty),horizon-elapsed)
+        if dt<0:break
+        p=p+v*dt;elapsed+=dt;points.append(p.copy());times.append(elapsed)
+        if elapsed>=horizon-1e-9:break
+        hitx=abs(dt-tx)<1e-8;hity=abs(dt-ty)<1e-8
+        if hity and abs(p[0])+RADIUS<=.127:break
+        if hitx:v[0]*=-1
+        if hity:v[1]*=-1
+        if not (hitx or hity):break
+    return np.array(points),np.array(times)
+
+
+def interception(points,times,paddle,paddle_radius,approach_speed,reachable):
+    """Earliest sampled own-half interception reachable before puck arrival."""
+    for a,b,ta,tb in zip(points,points[1:],times,times[1:]):
+        for fraction in np.linspace(0,1,9):
+            t=float(ta+(tb-ta)*fraction);q=a+fraction*(b-a)
+            if t<.04 or not (-LENGTH/2+paddle_radius<q[1]<-paddle_radius) or abs(q[0])>=WIDTH/2-paddle_radius:continue
+            if np.linalg.norm(q-paddle)<=approach_speed*t+paddle_radius and reachable(q):return q.copy(),t
+    return None,None

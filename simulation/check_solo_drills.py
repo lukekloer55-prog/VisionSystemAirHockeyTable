@@ -43,7 +43,8 @@ class Tests(unittest.TestCase):
    info=e.finish_step(0,0,[False,False])[4];self.assertEqual(info['is_success'],bank)
  def test_tactical_switch(self):
   e=self.env(2);self.setpuck(e,[0,.2],[0,-.4]);self.assertTrue(e.advice().defending)
-  self.setpuck(e,[0,-.2],[0,-.4]);self.assertFalse(e.advice().defending)
+  self.setpuck(e,[0,-.2],[0,-.4]);self.assertTrue(e.advice().defending)
+  e.controlled_contacts[0]=True;e._advice_cache={};self.assertFalse(e.advice().defending)
  def test_save_percentage(self):
   with tempfile.TemporaryDirectory() as d:
    record(d,{'dones':[True,True],'infos':[{'drill':1,'outcome':'defense_save'},{'drill':1,'outcome':'timeout'}]})

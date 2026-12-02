@@ -42,7 +42,7 @@
 
 <div class="metrics"><div class="metric"><small>State</small><strong id="running">-</strong></div><div class="metric"><small>Training steps</small><strong id="steps">-</strong></div><div class="metric"><small>Completed rounds</small><strong id="round">-</strong></div><div class="metric"><small>Recent success / goal rate</small><strong id="rate">-</strong></div></div>
 
-<h2>Reward settings</h2><p id="rewardHelp"></p><div id="rewards"></div><h2>Why episodes end</h2><p>Recent training episodes per active optimizer (up to 500 each). League evaluation scores are separate. Counts clear after two minutes without updates.</p><pre id="diagnostics">Waiting for training episodes.</pre>
+<h2>Reward settings</h2><p id="rewardHelp"></p><p>Guidance is always active. Green: predicted puck path and interception. Orange: planned shot. Defend first; attack after controlling a slow puck.</p><div id="rewards"></div><h2>Why episodes end</h2><p>Recent training episodes per active optimizer (up to 500 each). League evaluation scores are separate. Counts clear after two minutes without updates.</p><pre id="diagnostics">Waiting for training episodes.</pre>
 
 <div class="footer actions"><button id="apply">Apply reward changes</button><button id="defaults" class="secondary">Load defaults into sliders</button></div>
 
@@ -73,7 +73,7 @@ function buildRewards(v){fields=state.controls[el('mode').value];el('rewards').r
 
  }
 
- el('rewardHelp').textContent=el('mode').value==='movement'?'Rewards apply between learning batches and are saved with the checkpoint. Targets cover the whole robot half.':'Choose Autonomous play or Guided shots below. Guided play receives interception and shot information and displays an aim path in the viewer. Changes apply at the next competition round.';
+ el('rewardHelp').textContent=el('mode').value==='movement'?'Rewards apply between learning batches and are saved with the checkpoint. Targets cover the whole robot half.':'Guidance is always enabled. Defensive interception changes to attack setup once the puck is slow and controlled. Changes apply at the next competition round.';
 
 }
 

@@ -45,7 +45,10 @@ class Curriculum:
     contact_reward: float = .5
     pursuit_cost: float = .2
     hit_bonus_budget: float = 4.0
-    shot_guidance: float = 0.0
+    shot_guidance: float = 1.0
+    intercept_reward: float = 2.0
+    intercept_reward_budget: float = 2.0
+    control_speed_m_s: float = .45
     defense_cost: float = 2.0
     behind_cost: float = 2.0
     idle_cost: float = .5
@@ -57,7 +60,7 @@ class Curriculum:
     approach_speed_m_s: float = 1.0
     planning_horizon_s: float = .6
     def validate(self):
-        weights={'attack_stationary_fraction','shot_quality_reward','save_reward','attack_angle_deg','braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
+        weights={'intercept_reward','intercept_reward_budget','attack_stationary_fraction','shot_quality_reward','save_reward','attack_angle_deg','braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
         for k,v in asdict(self).items():
             if not math.isfinite(v) or (v<0 and k!='attack_angle_deg') or (v==0 and k not in weights):
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
@@ -174,7 +177,25 @@ class SkillsEnv(gym.Env):
     def puck(self,side=0):
         sign=1 if side==0 else -1
         return np.array([self.data.joint('puck_'+a).qpos[0] for a in ('x','y')])*sign,np.array([self.data.joint('puck_'+a).qvel[0] for a in ('x','y')])*sign
-    def guided(self):return bool(self.curriculum.shot_guidance or self.curriculum.game_drill in (2,3,4))
+    def guided(self):return self.mode=='game'
+
+    def defending(self,side=0):
+        p,v=self.puck(side)
+        # Begin with defense. Attack only a slow puck on our half after contact,
+        # or an initially stationary puck. A fast shot immediately restores defense.
+        touched=getattr(self,'controlled_contacts',[False,False])[side]
+        return bool(p[1]>=0 or np.linalg.norm(v)>self.curriculum.control_speed_m_s or (not touched and np.linalg.norm(v)>.05))
+
+    def prediction(self,side=0):
+        from tactics import puck_path,interception
+        cache=getattr(self,'_prediction_cache',{})
+        if side not in cache:
+            p,v=self.puck(side);pad,_=self.paddle(side)
+            points,times=puck_path(p,v,max(1.5,self.curriculum.planning_horizon_s))
+            target,arrival=interception(points,times,pad,self.settings.paddle_diameter_m/2,self.curriculum.approach_speed_m_s,self.target_valid)
+            cache[side]=(points,times,target,arrival)
+        self._prediction_cache=cache
+        return cache[side]
 
     def advice(self,side=0):
         from tactics import plan
@@ -184,7 +205,11 @@ class SkillsEnv(gym.Env):
             if self.solo:other,ov=np.array([-100.,-100.]),np.zeros(2)
             cache[side]=plan(p,v,pad,-other,-ov,self.settings.paddle_diameter_m/2,
                 self.curriculum.shot_speed_m_s,self.curriculum.approach_speed_m_s,self.curriculum.planning_horizon_s,
-                shot_kinds=([0] if self.curriculum.game_drill==2 else [-1,1] if self.curriculum.game_drill==3 else None) if not (getattr(self,'unlimited_rally',False) or getattr(self,'evaluation',False)) else None)
+                defending=self.defending(side),shot_kinds=([0] if self.curriculum.game_drill==2 else [-1,1] if self.curriculum.game_drill==3 else None) if not (getattr(self,'unlimited_rally',False) or getattr(self,'evaluation',False)) else None)
+        if cache[side].defending:
+            points,times,target,arrival=self.prediction(side)
+            if target is not None:
+                cache[side].target=target.copy();cache[side].contact=target.copy();cache[side].time=arrival;cache[side].valid=True
         if self.solo and self.curriculum.game_drill==4 and not cache[side].defending:
             a=cache[side];theta=math.radians(self.curriculum.attack_angle_deg)
             direction=np.array([math.sin(theta),math.cos(theta)])
@@ -197,7 +222,7 @@ class SkillsEnv(gym.Env):
     def begin_step(self):
         # Freeze the previous target for progress credit: moving the target cannot
         # itself generate a reward. Used by BOTH CPU and MJX paths.
-        self._advice_cache={}
+        self._advice_cache={};self._prediction_cache={}
         self.wall_contact=False
         self._old_puck=self.puck()[0].copy()
         if self.mode=='game':
@@ -267,6 +292,7 @@ class SkillsEnv(gym.Env):
                 for i,axis in enumerate(('x','y')):
                     self.data.joint('puck_'+axis).qpos[0]=source[i]
                     self.data.joint('puck_'+axis).qvel[0]=velocity[i]
+        self.controlled_contacts=[False,False];self.intercept_budget=self.curriculum.intercept_reward_budget;self._prediction_cache={}
         self.drill_touched=False;self.drill_hit_paid=False;self.drill_bank=False;self.drill_initial_speed=float(np.linalg.norm(self.puck()[1]))
         mujoco.mj_forward(self.model,self.data)
         if self.mode=='movement':
@@ -309,7 +335,7 @@ class SkillsEnv(gym.Env):
     def finish_step(self,old_dist,travel,hits):
         """Shared reward/termination logic after CPU or experimental MJX integration."""
         sides=2 if self.mode=='game' and not self.solo else 1;dt=self.settings.control_dt
-        self._advice_cache={}
+        self._advice_cache={};self._prediction_cache={}
         mujoco.mj_forward(self.model,self.data);self.steps+=1;self.travel+=travel
         pad,speed=self.paddle(0);angle=self.tip_angle(0)
         invalid=not np.isfinite(self.data.qpos).all() or not np.isfinite(self.data.qvel).all() or any(w.number for w in self.data.warning)
@@ -347,11 +373,23 @@ class SkillsEnv(gym.Env):
                 terminated=True;outcome='escape';parts['escape']=-self.curriculum.failure_cost
             if hits[0] and v[1]>.05:
                 paid=min(self.hit_budget[0],self.curriculum.contact_reward);parts['hit']=paid;self.hit_budget[0]-=paid
+            for side,hit in enumerate(hits):
+                side_p,side_v=self.puck(side)
+                if side_p[1]>=0 or np.linalg.norm(side_v)>self.curriculum.control_speed_m_s:self.controlled_contacts[side]=False
+                if hit:self.controlled_contacts[side]=True
             if hits[0] or (len(hits)>1 and hits[1]):
                 self.last_hitter=0 if hits[0] and not hits[1] else 1 if hits[1] and not hits[0] else None
                 self.bank_after_hit=False
             if self.last_hitter==0 and getattr(self,'wall_contact',False):self.bank_after_hit=True
             advice=self.advice()
+            # Bounded placement reward on a reachable future puck path, never an
+            # infinite line or a stationary puck. Failure overrides credit below.
+            _,_,intercept,arrival=self.prediction()
+            if intercept is not None:
+                distance_to_line=float(np.linalg.norm(pad-intercept))
+                credit=self.curriculum.intercept_reward*dt*max(0.,1-distance_to_line/.15)
+                credit=min(self.intercept_budget,credit)
+                parts['interception']=credit;self.intercept_budget-=credit
             distance=float(np.linalg.norm(pad-advice.target))
             if advice.defending:
                 parts['defense']=-self.curriculum.defense_cost*dt*distance
@@ -397,6 +435,7 @@ class SkillsEnv(gym.Env):
         if invalid or any(failures):
             outcome='invalid_physics' if invalid else 'arm_failure';terminated=True;success=False
             winner=None if invalid or all(failures) or self.mode=='movement' else (1 if failures[0] else 0)
+            parts.pop('interception',None)
             parts['failure']=-self.curriculum.failure_cost if invalid or failures[0] else self.curriculum.failure_cost
         truncated=bool(not terminated and not getattr(self,'unlimited_rally',False) and self.data.time>=duration)
         if truncated:outcome='timeout'
@@ -423,6 +462,11 @@ class SkillsEnv(gym.Env):
             g=scene.geoms[scene.ngeom]
             mujoco.mjv_initGeom(g,mujoco.mjtGeom.mjGEOM_CAPSULE,np.zeros(3),np.zeros(3),np.eye(3).ravel(),np.array(color,np.float32))
             mujoco.mjv_connector(g,mujoco.mjtGeom.mjGEOM_CAPSULE,.004,np.r_[a,.03],np.r_[b,.03]);scene.ngeom+=1
+        points,_,intercept,_=self.prediction()
+        for a,b in zip(points,points[1:]):line(a,b,[.1,1,.3,1])
+        if intercept is not None:
+            line(intercept+[-.025,0],intercept+[.025,0],[.1,1,.3,1])
+            line(intercept+[0,-.025],intercept+[0,.025],[.1,1,.3,1])
         for a,b in zip(advice.path,advice.path[1:]):line(a,b,[1,.65,0,1])
         t=advice.target;d=.02
         line(t+[-d,-d],t+[d,d],[1,0,1,1]);line(t+[-d,d],t+[d,-d],[1,0,1,1])

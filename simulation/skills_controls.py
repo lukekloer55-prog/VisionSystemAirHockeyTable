@@ -30,7 +30,9 @@ GAME={
  'shot_quality_reward':('Shot speed and direction reward',0,30,.5),
  'save_reward':('Defensive clearance reward',0,50,1),
  'drill_speed_m_s':('Maximum launch speed (m/s)',.1,5,.1),
- 'shot_guidance':('Play mode: 0 autonomous / 1 guided straight + bank shots',0,1,1),
+ 'intercept_reward':('Reachable puck-path interception reward / second',0,10,.1),
+ 'intercept_reward_budget':('Maximum interception reward per attempt',0,10,.5),
+ 'control_speed_m_s':('Attack only below puck speed (m/s)',.05,1,.05),
  'defense_cost':('Distance from goal-cover position / metre / second',0,20,.1),
  'behind_cost':('Puck behind paddle penalty / metre / second',0,20,.1),
  'idle_cost':('Idle away from tactical target / second',0,10,.1),
@@ -53,8 +55,9 @@ def controls(mode):
 
 def validate(mode,values):
  fields=controls(mode)
+ if isinstance(values,dict):values={k:v for k,v in values.items() if k!='shot_guidance'}
  # Accept older complete forms, filling only fields introduced by later versions.
- added={'drill_min_speed_m_s','attack_stationary_fraction','attack_angle_deg','shot_quality_reward','save_reward','center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
+ added={'intercept_reward','intercept_reward_budget','control_speed_m_s','drill_min_speed_m_s','attack_stationary_fraction','attack_angle_deg','shot_quality_reward','save_reward','center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
  if isinstance(values,dict) and set(fields)-added <= set(values) <= set(fields):
   defaults=asdict(Curriculum());values={**{k:defaults[k] for k in set(fields)-set(values)},**values}
  if not isinstance(values,dict) or set(values)!=set(fields):raise ValueError('Send every visible reward field together')
