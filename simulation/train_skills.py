@@ -156,7 +156,7 @@ def main():
             from episode_diagnostics import record
             record(run,self.locals)
             for done,info in zip(self.locals.get('dones',[]),self.locals.get('infos',[])):
-                if done:self.history.append({'outcome':info.get('outcome'),'success':bool(info.get('is_success')) if self.env.mode=='movement' else info.get('outcome')=='goal' and info.get('winner')==0,'travel_rad':info.get('joint_travel_rad'), 'reward':info.get('episode',{}).get('r')})
+                if done:self.history.append({'outcome':info.get('outcome'),'success':bool(info.get('is_success')) if self.env.mode=='movement' or self.env.solo else info.get('outcome')=='goal' and info.get('winner')==0,'travel_rad':info.get('joint_travel_rad'), 'reward':info.get('episode',{}).get('r')})
             if args.render:
                 if self.env.viewer is not None and not self.env.viewer.is_running():stopped[0]=True;return False
                 delay=self.env.settings.control_dt/args.render_speed-(time.monotonic()-self.last)
@@ -188,6 +188,7 @@ def main():
             state['num_envs']=args.num_envs
             mode='movement' if args.mode=='movement' else 'game'
             env=SkillsEnv(mode,settings,curr,'human' if args.render else None);envs.append(env)
+            if env.solo and state['phase']=='match':state['phase']='train_a';state['trained']=0
             train_env=env
             if args.num_envs>1:
                 from parallel_training import make_parallel_env
@@ -226,9 +227,9 @@ def main():
                         # Separate optimizer states and exploration seeds; both begin at the champion.
                         models[key]=PPO.load(folder/'champion.zip',env=train_env,device='cpu')
                     learner=models[key];learner.set_env(train_env)
-                    env.opponent=models['champion'] if mode=='game' else None
+                    env.opponent=models['champion'] if mode=='game' and not env.solo else None
                     if args.num_envs>1:
-                        opponent_path=str((folder/'champion.zip').resolve()) if mode=='game' else None
+                        opponent_path=str((folder/'champion.zip').resolve()) if mode=='game' and not env.solo else None
                         # Reload the frozen champion only when the competition round changes.
                         if opponent_round==state['round']:opponent_path=worker_opponent_path
                         train_env.env_method('configure_training',asdict(env.curriculum),opponent_path)
@@ -244,13 +245,13 @@ def main():
                     print(f"Training throughput: {state['training_steps_per_second']:.1f} total steps/s across {args.num_envs} workers",flush=True)
                     if not stop() and state['trained']>=state['steps_per_round']:
                         state['trained']=0
-                        if mode=='movement':
+                        if mode=='movement' or env.solo:
                             models={'champion':learner};state['round']+=1;state['phase']='train_a'
                         else:state['phase']='train_b' if key=='a' else 'match'
                     state['recent_episodes']=list(callback.history)
                     folder=store.save(state,models)
                     if callback.history:
-                        metric='target success' if mode=='movement' else 'opponent-goal scoring rate'
+                        metric='target success' if mode=='movement' else 'solo drill success' if env.solo else 'opponent-goal scoring rate'
                         print(f"Recent episodes={len(callback.history)} {metric}={sum(x['success'] for x in callback.history)/len(callback.history):.1%}",flush=True)
                     print(f"Saved round={state['round']} phase={state['phase']} total_steps={state['total_steps']}",flush=True)
                     store.event({'event':'checkpoint','round':state['round'],'phase':state['phase'],'total_steps':state['total_steps']})

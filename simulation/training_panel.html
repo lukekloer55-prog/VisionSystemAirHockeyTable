@@ -60,7 +60,7 @@ function values(){return Object.fromEntries(Object.keys(fields).map(k=>[k,Number
 
 function setValues(v){for(const key of Object.keys(fields)){el(key+'-number').value=v[key];el(key+'-slider').value=v[key];}}
 
-const stageOptions={movement_stage:['Full own half','1 - Nearby reachable targets','2 - Wider reachable targets'],game_drill:['Full play','1 - Defense drills','2 - Straight shots','3 - Bank shots']};
+const stageOptions={movement_stage:['Full own half','1 - Nearby reachable targets','2 - Wider reachable targets'],game_drill:['Full play','Solo defense: random incoming shots','Solo straight shots','Solo bank shots','Solo hit speed + angle']};
 function buildRewards(v){fields=state.controls[el('mode').value];el('rewards').replaceChildren();
 
  for(const [key,[name,min,max,step]] of Object.entries(fields)){
@@ -99,7 +99,7 @@ function update(){const run=selected(),exists=!!run,active=state.runs.some(r=>r.
 
  el('root').textContent='Runs folder: '+state.root;
 
- el('diagnostics').textContent=JSON.stringify(run?.diagnostics?.recent_counts||{},null,2);
+ el('diagnostics').textContent=JSON.stringify({save_percentage:run?.diagnostics?.save_percentage,defense_attempts:run?.diagnostics?.defense_attempts,...run?.diagnostics?.recent_counts},null,2);
  el('details').textContent=JSON.stringify({previous_training_stages:run?.lineage||[],current_mode:run?.mode,parallel_workers:run?.num_envs||1,total_steps_per_second:run?.training_steps_per_second,last_match:run?.last_match||null,league_results:run?.last_league||null,league_candidate_steps:run?.candidate_steps||null,league_evaluation_progress:run?.evaluation?.length||0,recent_episodes:episodes.slice(-5)},null,2);
 
  const reward=run?.reward_update;el('status').textContent=run?('Phase: '+(run.phase||'starting')+' / '+(run.checkpoint||'waiting for first checkpoint')+(run.save_pending?' / save queued':'')+(run.queued_rewards||run.applying_rewards?' / rewards queued':reward?' / rewards '+reward.status:'')+(run.exit_code?' / trainer exited with error '+run.exit_code+'; inspect its .trainer.log file':'')):'Create a run or select an existing checkpoint.';

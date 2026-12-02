@@ -195,6 +195,7 @@ def main():
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs']
             if not 2<=state['candidates']<=8 or not state['candidates']<=state['num_envs']<=32 or state['num_envs']%state['candidates']:p.error('Use 2..8 candidates and a total worker budget <=32 divisible by candidates')
             if env is not None:env.close()
+            if state['curriculum'].get('game_drill',0):p.error('Solo drills use selfplay, not League')
             env=SkillsEnv('game',Settings(**state['settings']),Curriculum(**state['curriculum']),'human' if args.render else None)
             folder=store.save(state,models)
             start_round=state['round'];keys=[f'candidate_{i}' for i in range(state['candidates'])]

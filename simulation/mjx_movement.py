@@ -9,7 +9,7 @@ from servo_profile import torque as servo_torque
 from plotclock_demo import TORQUE, ARM_Z
 
 class MJXMovement(VecEnv):
-    def __init__(self,count=16,device='gpu',seed=1,settings=None,mode='movement'):
+    def __init__(self,count=16,device='gpu',seed=1,settings=None,mode='movement',curriculum=None):
         import jax
         import jax.numpy as jp
         from mujoco import mjx
@@ -19,7 +19,7 @@ class MJXMovement(VecEnv):
         self.device=devices[0]
         print('MJX physics device:',self.device.device_kind,flush=True)
         self.mode=mode;self.pool=[];self.assignment=np.zeros(count,dtype=int)
-        self.envs=[SkillsEnv(mode,settings=settings) for _ in range(count)]
+        self.envs=[SkillsEnv(mode,settings=settings,curriculum=curriculum) for _ in range(count)]
         self.initial_seed=seed
         from hybrid_movement import apply_proxy
         for env in self.envs:apply_proxy(env)
@@ -59,7 +59,7 @@ class MJXMovement(VecEnv):
         if self.actions.shape!=(self.num_envs,2) or not np.isfinite(self.actions).all():raise ValueError('Invalid actions')
         distances=[]
         other=np.zeros_like(self.actions)
-        if self.mode=='game' and self.pool:
+        if self.mode=='game' and self.pool and not self.envs[0].solo:
             for index,policy in enumerate(self.pool):
                 ids=np.flatnonzero(self.assignment==index)
                 if len(ids):other[ids]=policy.predict(np.array([self.envs[i].observation(1) for i in ids]),deterministic=True)[0]

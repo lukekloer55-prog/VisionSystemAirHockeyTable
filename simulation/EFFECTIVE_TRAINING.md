@@ -29,7 +29,7 @@ Use Self-play and choose Practice under Training rewards:
 3 Bank shots: stationary puck on your half, side-bank-only advice.
 0 Full play: normal balanced serves and unrestricted shot planning.
 Shot drills automatically supply tactical observations and alignment rewards.
-The opponent remains physical and follows the selected opponent policy.
+These settings are now solo drills with no opponent; see SOLO_TRAINING.md for updated launch and success rules.
 These drills change serves/advice, not actions: the learner must execute the shot.
 League and self-play evaluation use ordinary serves and unrestricted shot planning.
 League games remain first to seven actual goals without a rally clock.

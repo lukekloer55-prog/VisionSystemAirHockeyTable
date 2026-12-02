@@ -99,7 +99,10 @@ def action(c,kind,data):
             return {'message':'Requested '+kind+'. Wait for the next training boundary.'}
         if kind=='rewards':
             mode=json.loads((path/'mjx_run.json').read_text()).get('mode','movement')
-            values=validate(mode,data['values']);atomic_json(path/'pending_rewards.json',{'values':values})
+            values=validate(mode,data['values'])
+            saved=json.loads((path/'mjx_run.json').read_text()).get('curriculum',{})
+            if bool(saved.get('game_drill',0))!=bool(values.get('game_drill',0)):raise ValueError('Create a new run from this model to switch between solo drills and full play')
+            atomic_json(path/'pending_rewards.json',{'values':values})
             return {'message':'Rewards queued for the next rollout, or resume.'}
         raise ValueError('Unknown GPU action')
 

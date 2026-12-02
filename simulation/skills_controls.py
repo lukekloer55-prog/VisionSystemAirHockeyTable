@@ -23,8 +23,13 @@ MOVEMENT={
  'progress_weight':('Progress toward target / metre',0,50,.5),
 }
 GAME={
- 'game_drill':('Practice: 0 full play / 1 defense / 2 straight shots / 3 bank shots',0,3,1),
- 'drill_speed_m_s':('Defense drill incoming puck speed (m/s)',.1,2,.1),
+ 'game_drill':('Solo practice: 0 full play / 1 defense / 2 straight / 3 bank / 4 hit angle',0,4,1),
+ 'drill_min_speed_m_s':('Minimum launch speed (m/s)',.1,5,.1),
+ 'attack_stationary_fraction':('Attacking pucks stationary fraction (0 all moving, 1 all stopped)',0,1,.05),
+ 'attack_angle_deg':('Hit drill direction: degrees from forward',-80,80,1),
+ 'shot_quality_reward':('Shot speed and direction reward',0,30,.5),
+ 'save_reward':('Defensive clearance reward',0,50,1),
+ 'drill_speed_m_s':('Maximum launch speed (m/s)',.1,5,.1),
  'shot_guidance':('Play mode: 0 autonomous / 1 guided straight + bank shots',0,1,1),
  'defense_cost':('Distance from goal-cover position / metre / second',0,20,.1),
  'behind_cost':('Puck behind paddle penalty / metre / second',0,20,.1),
@@ -49,13 +54,14 @@ def controls(mode):
 def validate(mode,values):
  fields=controls(mode)
  # Accept older complete forms, filling only fields introduced by later versions.
- added={'center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
+ added={'drill_min_speed_m_s','attack_stationary_fraction','attack_angle_deg','shot_quality_reward','save_reward','center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
  if isinstance(values,dict) and set(fields)-added <= set(values) <= set(fields):
   defaults=asdict(Curriculum());values={**{k:defaults[k] for k in set(fields)-set(values)},**values}
  if not isinstance(values,dict) or set(values)!=set(fields):raise ValueError('Send every visible reward field together')
  for name,value in values.items():
   _,low,high,_=fields[name]
   if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not low<=value<=high:raise ValueError(f'{name} must be between {low} and {high}')
+ if mode=='league' and values.get('game_drill',0):raise ValueError('Solo drills use Self-play / solo practice, not League')
  Curriculum(**values).validate()
  return values
 

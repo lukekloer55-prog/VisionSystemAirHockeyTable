@@ -110,6 +110,7 @@ def main():
                 # Re-evaluate old rally-count matches under one consistent scoring rule.
                 state['evaluation']=[]
                 state['league_rules']='goals-first-to-7-v1'
+            if args.mode=='league' and state['curriculum'].get('game_drill',0):p.error('Use selfplay for solo drills; League uses full play')
             state['schema']=SCHEMA
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs'];state['cpu_envs']=args.cpu_envs if args.cpu_envs is not None else state['cpu_envs']
             if not 1<=state['num_envs']<=256 or not 0<=state['cpu_envs']<=min(32,os.cpu_count() or 1):p.error('Invalid GPU/CPU world counts')
@@ -125,11 +126,14 @@ def main():
                 heartbeat(run)
             publish()
             settings=Settings(**state['settings']);curr=Curriculum(**state['curriculum'])
-            gpu=MJXMovement(state['num_envs'],args.device,state['seed'],settings,mode='game');env=gpu
+            gpu=MJXMovement(state['num_envs'],args.device,state['seed'],settings,mode='game',curriculum=curr);env=gpu
             for e in gpu.envs:e.set_curriculum(curr)
             if state['cpu_envs']:env=HybridMovement(gpu,state['cpu_envs'],settings,curr,state['seed'])
             arena=MJXMovement(1 if state['mode']=='league' else min(8,state['match_rallies']),args.device,state['seed'],settings,mode='game')
-            for e in arena.envs:e.set_curriculum(curr)
+            for e in arena.envs:e.evaluation=True;e.set_curriculum(curr)
+            if curr.game_drill:
+                keys=['candidate_0'];state['phase']='train'
+                print('Solo drill: one learner; no opponent and no tournament evaluation.',flush=True)
             start_round=state['round'];last_live=[0.]
             class Callback(BaseCallback):
                 def _on_training_end(self):
@@ -145,7 +149,7 @@ def main():
                         with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([f[0] for f in frames]),qvel=np.array([f[1] for f in frames]),target=np.array([f[2] for f in frames]),labels=np.array(labels),updated=time.time())
                         os.replace(run/'live.pending',run/'live.npz')
                     return not stop()
-            print(f"{args.mode}: {state['num_envs']} GPU + {state['cpu_envs']} CPU worlds per active candidate; candidates train in sequence to avoid competing for VRAM. Shared experience within each candidate.",flush=True)
+            print(f"{args.mode}: {state['num_envs']} GPU + {state['cpu_envs']} CPU worlds. " + ("One solo learner shares all experience." if curr.game_drill else "Candidates train sequentially; shared experience within each candidate."),flush=True)
             while not stop() and (not args.rounds or state['round']-start_round<args.rounds):
                 if state['phase']=='train':
                     if not state['candidate_steps']:
@@ -156,7 +160,7 @@ def main():
                             if state['cpu_envs']:env.cpu.env_method('set_curriculum',curr)
                         state['names'].update({k:'Challenger '+str(i+1)+' / round '+str(state['round']+1) for i,k in enumerate(keys)});publish()
                     pool=['champion']+(state['history'] if state['mode']=='league' else [])
-                    env.set_pool([str(folder/(k+'.zip')) for k in pool])
+                    env.set_pool([] if curr.game_drill else [str(folder/(k+'.zip')) for k in pool])
                     for index,key in enumerate(keys):
                         if stop():break
                         completed=state['candidate_steps'].get(key,0)
@@ -168,7 +172,10 @@ def main():
                         count=learner.num_timesteps-before;state['candidate_steps'][key]=completed+count;state['total_steps']+=count;models[key]=learner
                         state['training_steps_per_second']=count/max(time.monotonic()-began,.001);publish()
                         print(f"Saved round {state['round']+1} {key}: {state['candidate_steps'][key]} steps; {state['training_steps_per_second']:.1f} experience/s",flush=True)
-                    if all(state['candidate_steps'].get(k,0)>=state['steps_per_round'] for k in keys):state['phase']='evaluate';publish()
+                    if all(state['candidate_steps'].get(k,0)>=state['steps_per_round'] for k in keys):
+                        if curr.game_drill:
+                            models['champion']=models[keys[0]];models.pop(keys[0],None);state['round']+=1;state['candidate_steps']={};state['phase']='train';publish()
+                        else:state['phase']='evaluate';publish()
                 else:
                     history=state['history'] if state['mode']=='league' else []
                     pairs=schedule(keys,history)

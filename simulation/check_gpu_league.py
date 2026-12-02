@@ -11,10 +11,10 @@ from airhockey_env import Settings
 from hybrid_movement import apply_proxy
 from train_skills import Store
 class TestWorlds(DummyVecEnv):
- def __init__(self,count,device,seed,settings,mode='movement'):
+ def __init__(self,count,device,seed,settings,mode='movement',curriculum=None):
   self.mode=mode;self.pool=[];self.assignment=np.zeros(count,int)
   def make():
-   e=SkillsEnv(mode,settings);apply_proxy(e);return e
+   e=SkillsEnv(mode,settings,curriculum);apply_proxy(e);return e
   super().__init__([make for _ in range(count)])
  def step_wait(self):
   obs,rewards,dones,infos=super().step_wait()
