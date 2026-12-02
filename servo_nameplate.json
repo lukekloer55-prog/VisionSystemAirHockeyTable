@@ -1,0 +1,13 @@
+{
+  "motor": "80AST-A1C02430-110V",
+  "driver": "HL-T3DL-V30A-RABF-B",
+  "rated_power_w": 750.0,
+  "rated_torque_nm": 2.39,
+  "rated_current_a": 8.0,
+  "driver_max_current_a": 15.0,
+  "rated_rpm": 3000.0,
+  "rpm_basis": "Approximately 2997 RPM inferred from rated 750 W / 2.39 N.m; confirm P-207",
+  "transmission": "direct drive, 1:1 as previously specified",
+  "peak_torque": "Not supplied; no peak torque boost is modeled",
+  "controller_note": "8 rad/s target slew, Kp=25 and Kd=0.4 are simulation tuning, not measured driver parameters"
+}

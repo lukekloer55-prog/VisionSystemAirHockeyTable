@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 
 import numpy as np
-from airhockey_env import AirHockeyEnv, Settings
+from airhockey_env import AirHockeyEnv, Settings, TASK_SCHEMA
 
 
 def main():
@@ -22,7 +22,11 @@ def main():
     import torch
     torch.set_num_threads(2)
     folder=args.model.parent
-    settings=Settings.load(folder/'settings.json')
+    schema=folder/'task_schema.json'
+    if not schema.exists() or json.loads(schema.read_text())!=TASK_SCHEMA:
+        parser.error('This policy is not a full-rally policy. Use the earlier package to play an earlier checkpoint.')
+    specific=args.model.with_suffix('.settings.json')
+    settings=Settings.load(specific if specific.exists() else folder/'settings.json')
     current=json.loads(Path(__file__).with_name('plotclock_geometry.json').read_text())
     saved=json.loads((folder/'plotclock_geometry.json').read_text())
     if current!=saved:
@@ -49,7 +53,7 @@ def main():
                     print(f'Episode {episode+1}: {info["outcome"]}; reward {total:.2f}')
                     break
         print(f'Outcomes: {dict(outcomes)}; mean reward: {np.mean(returns):.2f}')
-        print(f'Return rate: {outcomes["returned"] / args.episodes:.1%}')
+        print(f'Goal rate: {outcomes["goal_scored"] / args.episodes:.1%}')
     finally:
         env.close()
 
