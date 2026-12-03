@@ -66,8 +66,11 @@ def main():
         if args.resume and (run/'STOP').exists():(run/'STOP').unlink()
         curriculum_file=run/'curriculum.json'
         curriculum=Curriculum(**json.loads(curriculum_file.read_text())) if curriculum_file.exists() else Curriculum(**json.loads(args.curriculum.read_text())) if args.curriculum else Curriculum()
+        if not args.resume and args.initial_run:
+            from transfer_profile import inherit_arm
+            curriculum=inherit_arm(curriculum,info)
         curriculum.validate();atomic_json(curriculum_file,asdict(curriculum))
-        meta.update(geometry=json.loads(geometry_file.read_text()),observation_size=36,num_envs=args.num_envs,cpu_envs=args.cpu_envs,total_envs=args.num_envs+args.cpu_envs,settings=asdict(settings),curriculum=asdict(curriculum),backend='Shared PPO: MJX GPU + CPU MuJoCo' if args.cpu_envs else 'MJX physics / CPU PPO')
+        meta.update(geometry=json.loads(geometry_file.read_text()),observation_size=36,observation_contract=__import__('skills_env').SCHEMA,num_envs=args.num_envs,cpu_envs=args.cpu_envs,total_envs=args.num_envs+args.cpu_envs,settings=asdict(settings),curriculum=asdict(curriculum),backend='Shared PPO: MJX GPU + CPU MuJoCo' if args.cpu_envs else 'MJX physics / CPU PPO')
         atomic_json(run/'mjx_run.json',meta)
         from train_gpu_league import heartbeat
         heartbeat(run)

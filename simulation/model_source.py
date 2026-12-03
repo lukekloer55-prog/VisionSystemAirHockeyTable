@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from dataclasses import asdict
 from airhockey_env import Settings
-from skills_env import SCHEMA, LEGACY_SCHEMA, compatible_schema
+from skills_env import SCHEMA, PREVIOUS_SCHEMA, LEGACY_SCHEMA, compatible_schema
 
 
 def geometry_matches(meta, geometry_file=None):
@@ -41,7 +41,7 @@ def load_source(run):
         lineage = meta.get('lineage') or []
         if isinstance(lineage, dict):
             lineage = [lineage]
-        state = dict(schema=SCHEMA if size == 36 else LEGACY_SCHEMA,
+        state = dict(schema=meta.get('observation_contract',PREVIOUS_SCHEMA) if size == 36 else LEGACY_SCHEMA,
                      geometry=json.loads(geometry.read_text()), mode='movement',
                      settings=asdict(Settings(**meta.get('settings', {'action_angle_rad': .30})).validate()),
                      curriculum=meta.get('curriculum', {}), lineage=lineage,
@@ -54,6 +54,7 @@ def load_source(run):
     if not geometry_matches(state):
         raise ValueError('Source arm/table geometry differs from this installation')
     state = dict(state)
+    if state.get('schema')!=SCHEMA:print('Older observation contract: weights can warm-start, but movement now observes the real puck; retraining is required.',flush=True)
     state['settings'] = asdict(Settings(**state['settings']).validate())
     lineage = state.get('lineage') or []
     state['lineage'] = [lineage] if isinstance(lineage, dict) else lineage

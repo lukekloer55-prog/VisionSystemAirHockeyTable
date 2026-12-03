@@ -177,6 +177,11 @@ def main():
                 settings=Settings(**state['settings']).validate();curr=Curriculum(**state['curriculum']).validate()
             else:
                 settings=Settings.load(args.config);curr=Curriculum(**json.loads(args.curriculum.read_text())).validate() if args.curriculum else Curriculum()
+                if args.initial_run or args.initial_model:
+                    if not args.initial_run:initial_source=json.loads((args.initial_model.parent/'state.json').read_text())
+                    from transfer_profile import inherit_arm
+                    curr=inherit_arm(curr,initial_source)
+                    if not args.config:settings=Settings(**initial_source['settings']).validate()
                 if args.servo_profile=='nameplate':
                     from servo_profile import nameplate
                     settings=nameplate(settings)

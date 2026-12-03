@@ -12,9 +12,10 @@ from plotclock_demo import P, BASE_Y, chain, motor_targets, wrap, TORQUE
 from table_demo import WIDTH, LENGTH, RADIUS
 from servo_profile import torque as servo_torque
 
-SCHEMA = 'plotclock-tactical-v2-obs36'
+SCHEMA = 'plotclock-consistent-v3-obs36'
+PREVIOUS_SCHEMA = 'plotclock-tactical-v2-obs36'
 LEGACY_SCHEMA = 'plotclock-movement-selfplay-v1-obs24'
-def compatible_schema(value):return value in (SCHEMA,LEGACY_SCHEMA)
+def compatible_schema(value):return value in (SCHEMA,PREVIOUS_SCHEMA,LEGACY_SCHEMA)
 
 @dataclass
 class Curriculum:
@@ -59,18 +60,19 @@ class Curriculum:
     shot_speed_m_s: float = 1.5
     approach_speed_m_s: float = 1.0
     planning_horizon_s: float = .6
+    command_guard_cost: float = 1.0
     trajectory_enabled: float = 1.0
     trajectory_position_cost: float = 2.0
     trajectory_velocity_cost: float = .2
     paddle_speed_limit_m_s: float = 1.5
     paddle_accel_limit_m_s2: float = 4.0
     def validate(self):
-        weights={'trajectory_enabled','trajectory_position_cost','trajectory_velocity_cost','intercept_reward','intercept_reward_budget','attack_stationary_fraction','shot_quality_reward','save_reward','attack_angle_deg','braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
+        weights={'command_guard_cost','trajectory_enabled','trajectory_position_cost','trajectory_velocity_cost','intercept_reward','intercept_reward_budget','attack_stationary_fraction','shot_quality_reward','save_reward','attack_angle_deg','braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
         for k,v in asdict(self).items():
             if not math.isfinite(v) or (v<0 and k!='attack_angle_deg') or (v==0 and k not in weights):
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
         if self.trajectory_enabled not in (0,1):raise ValueError('Trajectory guidance must be 0 or 1')
-        if self.movement_stage not in (0,1,2):raise ValueError('Movement stage must be 0, 1 or 2')
+        if self.movement_stage not in (0,1,2,3,4):raise ValueError('Movement stage must be 0..4')
         if self.game_drill not in (0,1,2,3,4):raise ValueError('Game drill must be 0..4')
         if not 0<=self.attack_stationary_fraction<=1:raise ValueError('Stationary fraction must be 0..1')
         if not -80<=self.attack_angle_deg<=80:raise ValueError('Attack angle must be -80..80 degrees')
@@ -99,7 +101,9 @@ def arena_model(settings, mode, solo=False):
             for node in list(root.find(section)):root.find(section).append(clone(node))
     else:
         puck=world.find("body[@name='puck']/geom")
-        puck.set('contype','0');puck.set('conaffinity','0');puck.set('rgba','0 0 0 0')
+        puck.set('contype','2');puck.set('conaffinity','2');puck.set('rgba','.15 .15 .15 1')
+        for geom in world.findall('geom'):
+            if geom.get('name') in ('left','right','near','far'):geom.set('contype','3');geom.set('conaffinity','3')
     if solo:
         # Keep the checkpoint/state layout, but remove the opponent from play.
         wrapper=world.find("body[@name='opponent_frame']")
@@ -125,6 +129,7 @@ class SkillsEnv(gym.Env):
         self.workspace=self.target_workspace()
         self.commands=np.zeros((2,2));self.target=np.zeros(2);self.done=True
         self.joints=['left_motor','left_elbow','right_motor','right_elbow']
+        self.guard_blocks=[False,False];self.approach_velocity=np.zeros(2)
         self.active=[False,False];self.hit_budget=[self.curriculum.hit_bonus_budget]*2;self.hold=0.
 
     def set_curriculum(self, curriculum):
@@ -236,7 +241,7 @@ class SkillsEnv(gym.Env):
             a=self.advice(side) if self.mode=='game' else None
             p,v=self.paddle(side);stage=self.sequence[side].stage if a is not None else 'movement'
             destination=a.target if a is not None else self.target
-            end_velocity=a.strike_velocity if stage=='strike' else np.zeros(2)
+            end_velocity=a.strike_velocity if stage=='strike' else self.approach_velocity if self.mode=='movement' and self.curriculum.movement_stage==4 else np.zeros(2)
             radius=self.settings.paddle_diameter_m/2
             def reachable(q):
                 return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q))
@@ -259,6 +264,8 @@ class SkillsEnv(gym.Env):
         # itself generate a reward. Used by BOTH CPU and MJX paths.
         self._advice_cache={};self._prediction_cache={}
         self.wall_contact=False
+        self.guard_blocks=[False,False]
+        if self.mode=='movement' and self.curriculum.movement_stage>=3:self.update_approach_target()
         self._trajectory_goal=None
         if self.curriculum.trajectory_enabled and self.trajectories[0].valid:
             self._trajectory_goal=self.trajectories[0].at(self.trajectories[0].age+self.settings.control_dt)
@@ -268,13 +275,16 @@ class SkillsEnv(gym.Env):
             self._old_target_distance=float(np.linalg.norm(self.paddle(0)[0]-self._old_advice.target))
 
     def observation(self,side=0):
-        p,v=(self.target,np.zeros(2)) if self.mode=='movement' else self.puck(side)
+        p,v=self.puck(side)
         pad,padv=self.paddle(side)
         if self.mode=='game' and not self.solo:
             other,otherv=self.paddle(1-side);other=-other;otherv=-otherv
         else:other=otherv=np.zeros(2)
         duration=self.curriculum.movement_seconds if self.mode=='movement' else self.curriculum.rally_seconds
         extra=self.advice(side).features() if self.mode=='game' and self.guided() else np.zeros(12)
+        if self.mode=='movement':
+            extra[0:2]=[0,-LENGTH/2+self.settings.paddle_diameter_m/2+.08]
+            extra[2:4]=self.target;extra[6:8]=self.target;extra[11]=float(self.arm_target_valid(self.target))
         trajectory=self.trajectory_state(side)
         if trajectory['valid']:extra[2:4]=trajectory['position'];extra[4:6]=trajectory['velocity'];extra[8]=trajectory['arrival_seconds']
         return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement'),*extra],np.float32)
@@ -288,6 +298,7 @@ class SkillsEnv(gym.Env):
             p=self.np_random.uniform(np.maximum(lo,pad-radius),np.minimum(hi,pad+radius)) if radius else self.np_random.uniform(lo,hi)
             if radius and np.linalg.norm(p-pad)>radius:continue
             if stage:
+                if not self.arm_target_valid(p):continue
                 try:q=motor_targets(p-[0,BASE_Y])
                 except ValueError:continue
                 if np.max(np.abs(q))>self.settings.action_angle_rad:continue
@@ -304,6 +315,7 @@ class SkillsEnv(gym.Env):
                 self.data.joint(self._prefix(side)+name+'_motor').qpos[0]=angles[i]
                 self.data.joint(self._prefix(side)+name+'_elbow').qpos[0]=wrap(math.atan2(*(target-elbow)[::-1])-theta-home_elbow)
             self.commands[side]=angles
+        self.guard_blocks=[False,False];self.approach_velocity=np.zeros(2)
         self.active=[False,False];self.hit_budget=[self.curriculum.hit_bonus_budget]*2;self.hold=0.;self.done=False
         self.travel=0.;self.steps=0;self._advice_cache={};self.last_hitter=None;self.bank_after_hit=False;self._old_advice=None
         # Seeded serve direction is balanced by swapping players during match evaluation.
@@ -342,11 +354,37 @@ class SkillsEnv(gym.Env):
         if self.mode=='movement':
             self.target=self.sample_target();self.data.mocap_pos[0]=[*self.target,.025]
             mujoco.mj_forward(self.model,self.data)
+        if self.mode=='movement':
+            if self.curriculum.movement_stage>=3:
+                # A reachable stationary approach target provides a gradual bridge.
+                original=self.curriculum.movement_stage;self.curriculum=__import__('dataclasses').replace(self.curriculum,movement_stage=2)
+                self.target=self.sample_target();self.curriculum=__import__('dataclasses').replace(self.curriculum,movement_stage=original)
+                puck=self.target+[0,RADIUS+self.settings.paddle_diameter_m/2+.025]
+            else:puck=np.array([self.np_random.uniform(-.2,.2),self.np_random.uniform(-.5,-.2)])
+            for i,axis in enumerate(('x','y')):
+                self.data.joint('puck_'+axis).qpos[0]=puck[i]
+                self.data.joint('puck_'+axis).qvel[0]=self.np_random.uniform(-.08,.08) if self.curriculum.movement_stage==4 else 0.
+            if self.curriculum.movement_stage>=3:self.update_approach_target()
+            mujoco.mj_forward(self.model,self.data)
         if self.mode=='game':
             for side in range(1 if self.solo else 2):
                 pp,vv=self.puck(side);self.sequence[side].update(pp,vv,self.paddle(side)[0],False,0.,self.curriculum.control_speed_m_s)
         self.update_trajectories(0.)
         return self.observation(),{}
+
+    def command_action(self,action,side=0):
+        from command_guard import filter_command
+        step=self.settings.target_slew_rad_s*self.settings.control_dt
+        wanted=self.commands[side]+np.clip(np.clip(action,-1,1)*self.settings.action_angle_rad-self.commands[side],-step,step)
+        self.commands[side],blocked=filter_command(self.commands[side],wanted,self.paddle(side)[0],self.settings,self.curriculum.min_tip_angle_deg)
+        self.guard_blocks[side]=blocked
+
+    def update_approach_target(self):
+        p,v=self.puck();q=p-np.array([0.,RADIUS+self.settings.paddle_diameter_m/2+.025])
+        if self.arm_target_valid(q) and abs(q[0])<WIDTH/2-self.settings.paddle_diameter_m/2 and -LENGTH/2+self.settings.paddle_diameter_m/2<q[1]<-self.settings.paddle_diameter_m/2:
+            self.target=q;self.data.mocap_pos[0]=[*q,.025]
+            self.approach_velocity=v.copy() if self.curriculum.movement_stage==4 else np.zeros(2)
+        else:self.approach_velocity=np.zeros(2)
 
     def step(self,action):
         other=np.zeros(2)
@@ -360,8 +398,7 @@ class SkillsEnv(gym.Env):
         sides=2 if self.mode=='game' and not self.solo else 1;dt=self.settings.control_dt
         self.begin_step()
         before=[self._q(s) for s in range(sides)];old_dist=np.linalg.norm(self.paddle(0)[0]-self.target)
-        desired=np.clip(actions,-1,1)*self.settings.action_angle_rad
-        self.commands+=np.clip(desired-self.commands,-self.settings.target_slew_rad_s*dt,self.settings.target_slew_rad_s*dt)
+        for side in range(sides):self.command_action(actions[side],side)
         hits=[False,False];travel=0.
         for _ in range(round(dt/self.model.opt.timestep)):
             for side in range(sides):
@@ -397,6 +434,7 @@ class SkillsEnv(gym.Env):
             failure_reasons.append('linkage_separation' if gap>.002 else 'table_exit' if outside else None)
         parts={'time':-self.curriculum.time_cost*dt,'joint_travel':-self.curriculum.joint_travel_cost*travel,
                'closing':-self.curriculum.closing_cost*dt*max(0,1-angle/self.curriculum.min_tip_angle_deg)**2}
+        parts['command_guard']=-self.curriculum.command_guard_cost*dt*int(getattr(self,'guard_blocks',[False])[0])
         parts['center_crossing']=-self.curriculum.center_crossing_cost*dt*center_overshoot[0]
         terminated=bool(invalid or any(failures));winner=None;outcome='running';success=False
         if self.mode=='movement':
@@ -404,11 +442,12 @@ class SkillsEnv(gym.Env):
             parts['progress']=self.curriculum.progress_weight*(old_dist-dist)
             # Penalize speed only near the destination, not useful fast travel.
             proximity=max(0.,1-float(dist)/.15)
-            excess=max(0.,float(np.linalg.norm(speed))-self.curriculum.target_speed_limit_m_s)
+            relative_speed=speed-self.approach_velocity
+            excess=max(0.,float(np.linalg.norm(relative_speed))-self.curriculum.target_speed_limit_m_s)
             parts['braking']=-self.curriculum.braking_cost*dt*proximity*min(excess,5.)**2
-            if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(speed)<=self.curriculum.target_speed_limit_m_s:
+            if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(relative_speed)<=self.curriculum.target_speed_limit_m_s:
                 parts['settling']=self.curriculum.settling_reward*dt
-            self.hold=self.hold+dt if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(speed)<=self.curriculum.target_speed_limit_m_s else 0.
+            self.hold=self.hold+dt if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(relative_speed)<=self.curriculum.target_speed_limit_m_s else 0.
             success=self.hold>=self.curriculum.target_hold_seconds
             if success:parts['target']=self.curriculum.reach_reward;terminated=True;outcome='target_reached'
             duration=self.curriculum.movement_seconds
@@ -496,6 +535,7 @@ class SkillsEnv(gym.Env):
         truncated=bool(not terminated and not getattr(self,'unlimited_rally',False) and self.data.time>=duration)
         if truncated:outcome='timeout'
         stats=self.episode_analysis
+        stats['guard_steps']=stats.get('guard_steps',0)+int(getattr(self,'guard_blocks',[False])[0])
         if getattr(self,'_trajectory_goal',None) is not None:
             q,v=self._trajectory_goal;stats['trajectory_steps']=stats.get('trajectory_steps',0)+1
             stats['trajectory_position_error_sum']=stats.get('trajectory_position_error_sum',0.)+float(np.linalg.norm(pad-q))
@@ -522,7 +562,7 @@ class SkillsEnv(gym.Env):
         self.update_trajectories(dt)
         obs=np.nan_to_num(self.observation(),nan=0,posinf=0,neginf=0)
         reward=float(np.nan_to_num(sum(parts.values()),nan=-self.curriculum.failure_cost))
-        return obs,reward,terminated,truncated,{'sequence_stage':stage,'episode_analysis':deepcopy(stats) if self.done else None,'outcome':outcome,'failure_reasons':failure_reasons,'paddle_speed_m_s':float(np.linalg.norm(speed)),'winner':winner,'is_success':(drill_success and not invalid and not any(failures) if self.solo else winner==0 if self.mode=='game' else success),'drill':int(self.curriculum.game_drill) if self.solo else 0,'shot_speed_m_s':shot_speed,'shot_angle_error_deg':shot_angle_error,'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
+        return obs,reward,terminated,truncated,{'command_blocked':bool(getattr(self,'guard_blocks',[False])[0]),'sequence_stage':stage,'episode_analysis':deepcopy(stats) if self.done else None,'outcome':outcome,'failure_reasons':failure_reasons,'paddle_speed_m_s':float(np.linalg.norm(speed)),'winner':winner,'is_success':(drill_success and not invalid and not any(failures) if self.solo else winner==0 if self.mode=='game' else success),'drill':int(self.curriculum.game_drill) if self.solo else 0,'shot_speed_m_s':shot_speed,'shot_angle_error_deg':shot_angle_error,'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
 
     def guidance_snapshot(self):
         import json

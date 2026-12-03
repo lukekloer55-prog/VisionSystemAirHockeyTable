@@ -42,7 +42,7 @@
 
 <div class="metrics"><div class="metric"><small>State</small><strong id="running">-</strong></div><div class="metric"><small>Training steps</small><strong id="steps">-</strong></div><div class="metric"><small>Completed rounds</small><strong id="round">-</strong></div><div class="metric"><small>Recent success / goal rate</small><strong id="rate">-</strong></div></div>
 
-<h2>Reward settings</h2><p id="rewardHelp"></p><p>Movement and game modes support timed paddle trajectories. Game tactical guidance is always active. Green: predicted puck path and interception. Orange: planned shot. Blue points: timed paddle trajectory; pink arrow: target paddle velocity. Defend first; attack after controlling a slow puck.</p><div id="rewards"></div><h2>Why episodes end</h2><p>Recent training episodes per active optimizer (up to 500 each). League evaluation scores are separate. Stopped runs retain the latest sample, marked stale after two minutes.</p><h2>Training analysis &amp; reward recommendations</h2><section id="analysis"></section><pre id="diagnostics">Waiting for training episodes.</pre>
+<p>Starting from a saved model inherits its arm penalties and motion limits. Adjust them afterwards with Apply rewards. Servo choices apply to untrained starts.</p><h2>Reward settings</h2><p id="rewardHelp"></p><p>Movement and game modes support timed paddle trajectories. Game tactical guidance is always active. Green: predicted puck path and interception. Orange: planned shot. Blue points: timed paddle trajectory; pink arrow: target paddle velocity. Defend first; attack after controlling a slow puck.</p><div id="rewards"></div><h2>Why episodes end</h2><p>Recent training episodes per active optimizer (up to 500 each). League evaluation scores are separate. Stopped runs retain the latest sample, marked stale after two minutes.</p><h2>Training analysis &amp; reward recommendations</h2><section id="analysis"></section><pre id="diagnostics">Waiting for training episodes.</pre>
 
 <div class="footer actions"><button id="apply">Apply reward changes</button><button id="defaults" class="secondary">Load defaults into sliders</button></div>
 
@@ -70,7 +70,7 @@ function values(){return Object.fromEntries(Object.keys(fields).map(k=>[k,Number
 
 function setValues(v){for(const key of Object.keys(fields)){el(key+'-number').value=v[key];el(key+'-slider').value=v[key];}}
 
-const stageOptions={movement_stage:['Full own half','1 - Nearby reachable targets','2 - Wider reachable targets'],game_drill:['Full play','Solo defense: random incoming shots','Solo straight shots','Solo bank shots','Solo hit speed + angle']};
+const stageOptions={movement_stage:['Full own half','1 - Nearby reachable targets','2 - Wider reachable targets','3 - Approach stationary puck','4 - Approach slowly moving puck'],game_drill:['Full play','Solo defense: random incoming shots','Solo straight shots','Solo bank shots','Solo hit speed + angle']};
 function buildRewards(v){fields=state.controls[el('mode').value];el('rewards').replaceChildren();
 
  for(const [key,[name,min,max,step]] of Object.entries(fields)){
@@ -159,7 +159,7 @@ function showAnalysis(d,applied){
  const intro=document.createElement('p');intro.textContent='Sequence: Intercept → Control → Setup → Strike → Recover. Guidance chooses targets; the policy still controls the joints.';root.append(intro);
  if(!a){root.append(document.createTextNode('Waiting for completed training episodes.'));return;}
  const m=a.metrics||{},p=document.createElement('p');p.textContent=`${m.episodes||0} measured episodes with matching settings. ${d.stale?'Saved sample — no recent updates. ':''}Contacts: ${((m.contact_attempt_rate||0)*100).toFixed(0)}% of episodes. Idle away from target: ${((m.idle_fraction||0)*100).toFixed(0)}%. Shot error: ${m.mean_shot_error_deg==null?'not measured':m.mean_shot_error_deg.toFixed(1)+'°'}.`;root.append(p);
- const details=document.createElement('details'),label=document.createElement('summary'),pre=document.createElement('pre');label.textContent='Stage counts and mean reward contributions';pre.textContent=JSON.stringify({stage_steps:m.stage_steps,trajectory_position_error_m:m.trajectory_position_error_m,trajectory_velocity_error_m_s:m.trajectory_velocity_error_m_s,mean_reward_components:m.mean_reward_components},null,2);details.append(label,pre);root.append(details);
+ const details=document.createElement('details'),label=document.createElement('summary'),pre=document.createElement('pre');label.textContent='Stage counts and mean reward contributions';pre.textContent=JSON.stringify({stage_steps:m.stage_steps,guard_fraction:m.guard_fraction,trajectory_position_error_m:m.trajectory_position_error_m,trajectory_velocity_error_m_s:m.trajectory_velocity_error_m_s,mean_reward_components:m.mean_reward_components},null,2);details.append(label,pre);root.append(details);
  const mismatch=m.settings&&Object.keys(m.settings).some(k=>applied?.[k]!=null&&m.settings[k]!==applied[k]);
  if(mismatch)root.append(document.createTextNode('Sample uses older settings. Collect new episodes before applying suggestions.'));
  for(const s of a.suggestions||[]){

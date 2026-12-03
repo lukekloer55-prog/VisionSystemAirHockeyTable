@@ -71,11 +71,15 @@ def action(c,kind,data):
                 values=validate(mode,data['values']);config=c.root/'.ui-configs'/(path.name+'.mjx.json')
                 config.parent.mkdir(exist_ok=True);atomic_json(config,{**asdict(Curriculum()),**values})
                 args+=['--curriculum',str(config)]
-                if data.get('fast_servo',True):args+=['--servo-profile','nameplate']
-                if mode=='movement' and data.get('expand_joint_travel',True):args+=['--expand-joint-travel']
+                if data.get('fast_servo',True) and not data.get('initial_run'):args+=['--servo-profile','nameplate']
+                if mode=='movement' and data.get('expand_joint_travel',True) and not data.get('initial_run'):args+=['--expand-joint-travel']
                 if data.get('initial_run'):
                     source=c.path(data['initial_run'])
                     if c.running(source):raise ValueError('Stop and save the source run before copying it')
+                    from model_source import load_source
+                    from transfer_profile import inherit_arm
+                    saved,_=load_source(source)
+                    atomic_json(config,asdict(inherit_arm(Curriculum(**{**asdict(Curriculum()),**values}),saved)))
                     args+=['--initial-run',str(source)]
             opts={'cwd':str(c.code),'stdin':subprocess.DEVNULL,'stdout':subprocess.PIPE,'stderr':subprocess.STDOUT}
             if os.name=='nt':opts['creationflags']=subprocess.CREATE_NO_WINDOW

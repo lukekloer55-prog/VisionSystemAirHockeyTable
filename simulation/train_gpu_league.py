@@ -95,6 +95,8 @@ def main():
                     from model_source import load_source
                     source,source_model=load_source(src)
                     settings=Settings(**source['settings'])
+                    from transfer_profile import inherit_arm
+                    curr=inherit_arm(curr,source)
                     lineage={'run':str(src.resolve()),'checkpoint':str(source_model)}
                 if args.servo_profile=='nameplate':
                     from servo_profile import nameplate

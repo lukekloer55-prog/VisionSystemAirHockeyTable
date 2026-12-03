@@ -66,9 +66,8 @@ class MJXMovement(VecEnv):
         for e,a,b in zip(self.envs,self.actions,other):
             e.begin_step()
             distances.append(np.linalg.norm(e.paddle(0)[0]-e.target))
-            dt=e.settings.control_dt;limit=e.settings.target_slew_rad_s*dt
-            e.commands[0]+=np.clip(np.clip(a,-1,1)*e.settings.action_angle_rad-e.commands[0],-limit,limit)
-            if self.mode=='game':e.commands[1]+=np.clip(np.clip(b,-1,1)*e.settings.action_angle_rad-e.commands[1],-limit,limit)
+            e.command_action(a,0)
+            if self.mode=='game' and not e.solo:e.command_action(b,1)
         with self.jax.default_device(self.device):
             self.data,travel,active,hits,wall=self.advance(self.data,self.jp.asarray([e.commands[:2 if self.mode=='game' else 1].reshape(-1) for e in self.envs]),self.jp.asarray([e.active[:2 if self.mode=='game' else 1] for e in self.envs]))
         q,v,t,travel,active,hits,wall=self.jax.device_get((self.data.qpos,self.data.qvel,self.data.time,travel,active,hits,wall))

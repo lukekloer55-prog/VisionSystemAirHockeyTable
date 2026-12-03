@@ -113,13 +113,15 @@ class TrainingController:
     configs=self.root/'.ui-configs';configs.mkdir(exist_ok=True)
     config=configs/(name+'.json');atomic_json(config,settings)
     args+=['--curriculum',str(config)]
-    if data.get('fast_servo',True):args+=['--servo-profile','nameplate']
+    if data.get('fast_servo',True) and not data.get('initial_run'):args+=['--servo-profile','nameplate']
     initial=data.get('initial_run')
     if initial:
      initial_path=self.path(initial)
      from model_source import load_source
      if self.running(initial_path):raise ValueError('Stop and save the source run before copying its model')
      source,_=load_source(initial_path)
+     from transfer_profile import inherit_arm
+     settings=asdict(inherit_arm(Curriculum(**settings),source));atomic_json(config,settings)
      if not compatible_schema(source['schema']):raise ValueError('Incompatible initial model')
      physical=configs/(name+'.settings.json');atomic_json(physical,source['settings'])
      args+=['--initial-run',str(initial_path),'--config',str(physical)]
