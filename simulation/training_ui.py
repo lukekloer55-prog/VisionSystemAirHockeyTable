@@ -1,7 +1,9 @@
 """Local browser control panel for movement and self-play training."""
 import argparse
+from latest_model import remember,preferred
 import gpu_panel
 import operations_panel
+import factorial_panel
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import io
@@ -48,6 +50,7 @@ class TrainingController:
   with self.lock:
    runs=[];model_sources=[]
    for path in sorted(self.root.iterdir()):
+    if path.name=='experiments' and not (path/'CURRENT.json').exists():continue
     if not path.is_dir() or path.is_symlink() or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}',path.name):continue
     if (path/'mjx_run.json').exists():
      try:
@@ -73,7 +76,8 @@ class TrainingController:
     from episode_diagnostics import summary
     record['diagnostics']=summary(path)
     runs.append(record)
-   return {'runs':runs,'model_sources':[r for r in runs if r.get('checkpoint')]+model_sources,'root':str(self.root),'cpu_count':min(32,os.cpu_count() or 1),'defaults':asdict(Curriculum()),'controls':{m:controls(m) for m in ('movement','selfplay','league')}}
+   default_source=preferred(self.root,[r for r in runs if r.get('checkpoint')]+model_sources)
+   return {'default_source':default_source,'runs':runs,'model_sources':[r for r in runs if r.get('checkpoint')]+model_sources,'root':str(self.root),'cpu_count':min(32,os.cpu_count() or 1),'defaults':asdict(Curriculum()),'controls':{m:controls(m) for m in ('movement','selfplay','league')}}
  def _logs(self,process,path):
   log=path.with_name(path.name+'.trainer.log')
   with process.stdout:
@@ -123,6 +127,7 @@ class TrainingController:
    options={'cwd':str(self.code),'stdin':subprocess.DEVNULL,'stdout':subprocess.PIPE,'stderr':subprocess.STDOUT}
    if os.name=='nt':options['creationflags']=subprocess.CREATE_NO_WINDOW
    self.process=subprocess.Popen(args,**options);self.owned_run=path
+   remember(self.root,path.name)
    self.log_thread=threading.Thread(target=self._logs,args=(self.process,path),daemon=True);self.log_thread.start()
    return {'message':'Training starting. Check status below; closing this browser tab does not stop it.'}
  def action(self,action,data):
@@ -201,6 +206,8 @@ class Dashboard:
     route=urlsplit(self.path)
     try:
      if route.path=='/':return self.send(200,Path(__file__).with_name('training_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
+     if route.path=='/experiments':return self.send(200,Path(__file__).with_name('factorial_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
+     if route.path=='/api/experiments/state':return self.send(200,factorial_panel.state(controller))
      if route.path=='/operations':return self.send(200,Path(__file__).with_name('operations_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
      if route.path=='/api/operations/state':return self.send(200,operations_panel.state(controller))
      if route.path=='/gpu':return self.send(200,Path(__file__).with_name('gpu_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
@@ -222,6 +229,7 @@ class Dashboard:
      if not 0<size<=16384:raise ValueError('Invalid request size')
      data=json.loads(self.rfile.read(size));action=self.path.removeprefix('/api/')
      if not isinstance(data,dict):raise ValueError('Expected an object')
+     if action.startswith('experiments/'):return self.send(200,factorial_panel.action(controller,action.split('/',1)[1],data))
      if action.startswith('operations/'):return self.send(200,operations_panel.action(controller,action.split('/',1)[1],data))
      if action.startswith('gpu/'):return self.send(200,gpu_panel.action(controller,action.split('/',1)[1],data))
      return self.send(200,controller.action(action,data))

@@ -144,9 +144,9 @@ def main():
                     record(run,self.locals)
                     heartbeat(run)
                     if (run/'WATCH').exists() and time.monotonic()-last_live[0]>.2:
-                        last_live[0]=time.monotonic();frames=[(e.data.qpos.copy(),e.data.qvel.copy(),e.target.copy(),list(e.controlled_contacts)) for e in gpu.envs[:2]];labels=['GPU '+str(i+1) for i in range(len(frames))]
+                        last_live[0]=time.monotonic();frames=[(e.data.qpos.copy(),e.data.qvel.copy(),e.target.copy(),list(e.controlled_contacts),e.guidance_snapshot()) for e in gpu.envs[:2]];labels=['GPU '+str(i+1) for i in range(len(frames))]
                         if state['cpu_envs']:frames+=env.cpu.env_method('live_state',indices=list(range(min(2,state['cpu_envs']))));labels+=['CPU '+str(i+1) for i in range(min(2,state['cpu_envs']))]
-                        with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([f[0] for f in frames]),qvel=np.array([f[1] for f in frames]),target=np.array([f[2] for f in frames]),labels=np.array(labels),controlled_contacts=np.array([x[3] for x in frames]),updated=time.time())
+                        with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([f[0] for f in frames]),qvel=np.array([f[1] for f in frames]),target=np.array([f[2] for f in frames]),labels=np.array(labels),controlled_contacts=np.array([x[3] for x in frames]),guidance=np.array([x[4] for x in frames]),updated=time.time())
                         os.replace(run/'live.pending',run/'live.npz')
                     return not stop()
             print(f"{args.mode}: {state['num_envs']} GPU + {state['cpu_envs']} CPU worlds. " + ("One solo learner shares all experience." if curr.game_drill else "Candidates train sequentially; shared experience within each candidate."),flush=True)
@@ -186,7 +186,7 @@ def main():
                             def game_live():
                                 if (run/'WATCH').exists() and time.monotonic()-last_live[0]>.2:
                                     last_live[0]=time.monotonic();e=arena.envs[0]
-                                    with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([e.data.qpos.copy()]),qvel=np.array([e.data.qvel.copy()]),target=np.array([e.target.copy()]),labels=np.array(['League game']),updated=time.time())
+                                    with (run/'live.pending').open('wb') as f:np.savez(f,qpos=np.array([e.data.qpos.copy()]),qvel=np.array([e.data.qvel.copy()]),target=np.array([e.target.copy()]),labels=np.array(['League game']),guidance=np.array([e.guidance_snapshot()]),updated=time.time())
                                     os.replace(run/'live.pending',run/'live.npz')
                             result=gpu_game(arena,models[a],models[b],state['seed']+state['round']*997,run/'league_game.json',f"{state['round']}:{index}",[a,b],stop,game_live)
                         else:

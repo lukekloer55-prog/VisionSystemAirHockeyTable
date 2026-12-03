@@ -20,6 +20,7 @@ class Tests(unittest.TestCase):
  def test_drills_and_evaluation(self):
   for drill in (1,2,3):
    e=SkillsEnv('game',curriculum=Curriculum(game_drill=drill,shot_guidance=1));e.reset(seed=4)
+   if drill!=1:e.sequence[0].enter('setup');e._advice_cache={}
    p,v=e.puck()
    if drill==1:self.assertLess(v[1],0);self.assertLessEqual(np.linalg.norm(v),e.curriculum.drill_speed_m_s)
    else:

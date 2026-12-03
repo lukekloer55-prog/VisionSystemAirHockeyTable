@@ -8,6 +8,11 @@ import uuid
 from skills_env import Curriculum
 
 COMMON={
+ 'trajectory_enabled':('Smooth paddle trajectory guidance: 0 off / 1 on',0,1,1),
+ 'trajectory_position_cost':('Paddle trajectory position error / metre / second',0,10,.1),
+ 'trajectory_velocity_cost':('Paddle trajectory velocity error / second',0,5,.1),
+ 'paddle_speed_limit_m_s':('Planned paddle speed limit (m/s)',.1,3,.1),
+ 'paddle_accel_limit_m_s2':('Planned paddle acceleration limit (m/s squared)',.1,20,.1),
  'time_cost':('Elapsed time penalty / second',0,5,.05),
  'joint_travel_cost':('Arm travel penalty / radian',0,5,.05),
  'closing_cost':('Narrow-link penalty strength',0,30,.25),
@@ -57,7 +62,7 @@ def validate(mode,values):
  fields=controls(mode)
  if isinstance(values,dict):values={k:v for k,v in values.items() if k!='shot_guidance'}
  # Accept older complete forms, filling only fields introduced by later versions.
- added={'intercept_reward','intercept_reward_budget','control_speed_m_s','drill_min_speed_m_s','attack_stationary_fraction','attack_angle_deg','shot_quality_reward','save_reward','center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
+ added={'trajectory_enabled','trajectory_position_cost','trajectory_velocity_cost','paddle_speed_limit_m_s','paddle_accel_limit_m_s2','intercept_reward','intercept_reward_budget','control_speed_m_s','drill_min_speed_m_s','attack_stationary_fraction','attack_angle_deg','shot_quality_reward','save_reward','center_crossing_cost','braking_cost','settling_reward','movement_stage','game_drill','drill_speed_m_s'}
  if isinstance(values,dict) and set(fields)-added <= set(values) <= set(fields):
   defaults=asdict(Curriculum());values={**{k:defaults[k] for k in set(fields)-set(values)},**values}
  if not isinstance(values,dict) or set(values)!=set(fields):raise ValueError('Send every visible reward field together')

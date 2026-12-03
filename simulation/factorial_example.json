@@ -1,0 +1,13 @@
+{
+  "backend": "gpu",
+  "worlds": 256,
+  "steps": 262144,
+  "replicates": 3,
+  "eval_episodes": 10,
+  "seed": 42,
+  "factors": {
+    "trajectory_position_cost": [0.5, 2.0],
+    "shot_speed_m_s": [0.8, 1.5],
+    "shot_alignment_reward": [0.5, 2.0]
+  }
+}

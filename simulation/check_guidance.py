@@ -13,8 +13,11 @@ class Tests(unittest.TestCase):
   self.assertTrue(e.guided())
   self.setpuck(e,[0,-.3],[0,-1]);self.assertTrue(e.advice().defending)
   self.setpuck(e,[0,-.3],[0,-.2]);self.assertTrue(e.advice().defending)
-  e.controlled_contacts[0]=True;e._advice_cache={};self.assertFalse(e.advice().defending)
-  self.setpuck(e,[0,-.3],[0,2]);self.assertTrue(e.advice().defending)
+  e.sequence[0].update(*e.puck(),e.paddle(0)[0],True,.02,.45)
+  self.assertEqual(e.sequence[0].stage,'control')
+  for _ in range(7):e.sequence[0].update(*e.puck(),e.paddle(0)[0],False,.02,.45)
+  e._advice_cache={};self.assertFalse(e.advice().defending)
+  self.setpuck(e,[0,-.3],[0,-2]);e.sequence[0].update(*e.puck(),e.paddle(0)[0],False,.02,.45);self.assertTrue(e.advice().defending)
   self.setpuck(e,[0,.3],[0,0]);self.assertTrue(e.advice().defending)
  def test_path_bounces_and_goal(self):
   points,t=puck_path([WIDTH/2-RADIUS-.02,0],[1,-.2],.5)

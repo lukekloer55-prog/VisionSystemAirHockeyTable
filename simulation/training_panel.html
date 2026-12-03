@@ -6,7 +6,7 @@
 
 :root{font:15px system-ui,sans-serif;color:#e7edf7;background:#101722;color-scheme:dark}body{max-width:1180px;margin:auto;padding:26px}h1{margin:8px 0;font-size:30px}h2{font-size:20px;margin-top:0}p,small{color:#b5c3d7;line-height:1.5}.tag{color:#75d8bb;font-size:12px;letter-spacing:2px;text-transform:uppercase}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:#192333;border:1px solid #32465d;border-radius:12px;padding:20px}label{display:block;margin:12px 0 5px}input,select{box-sizing:border-box;border:1px solid #506880;border-radius:6px;background:#101722;color:white;padding:9px;font:inherit}select,input[type=text]{width:100%}button{background:#75d8bb;color:#102025;border:0;border-radius:7px;padding:11px 15px;font-weight:700;cursor:pointer}button.secondary{background:#30425a;color:white}button.stop{background:#efb59e}button:disabled{opacity:.4;cursor:default}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}#message{background:#203449;border-left:4px solid #75d8bb;padding:14px;margin:18px 0;white-space:pre-wrap}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}.metric{background:#192333;border:1px solid #32465d;border-radius:8px;padding:14px}.metric strong{display:block;font-size:24px;margin-top:5px}.metric small{font-size:12px}#rewards{display:grid;grid-template-columns:1fr 1fr;gap:12px}.reward{background:#192333;border:1px solid #32465d;border-radius:8px;padding:15px}.reward label{margin:0 0 12px}.row{display:flex;gap:12px;align-items:center}input[type=range]{flex:1;min-width:40px;accent-color:#75d8bb;padding:0}input[type=number]{width:90px}.applied{font-size:12px;color:#b5c3d7;margin-top:8px}.footer{position:sticky;bottom:0;background:#101722f5;padding:14px 0;border-top:1px solid #32465d}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b5c3d7}#root{overflow-wrap:anywhere}@media(max-width:700px){.grid,#rewards{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}body{padding:16px}}
 
-</style></head><body><nav style="padding:16px"><a href="/operations" style="color:#71eac4;font-size:20px">Performance &amp; unattended operation</a></nav><p style="padding:12px"><a href="/gpu" style="color:#63e8be;font-size:20px">Open CPU + GPU shared movement training</a></p>
+</style></head><body><nav><a href="/experiments">Full factorial experiments</a></nav><nav style="padding:16px"><a href="/operations" style="color:#71eac4;font-size:20px">Performance &amp; unattended operation</a></nav><p style="padding:12px"><a href="/gpu" style="color:#63e8be;font-size:20px">Open CPU + GPU shared movement training</a></p>
 
 <div class="tag">PlotClock / Simulation training</div><h1>Train, tune, and continue</h1><p>Choose a task, adjust what earns rewards, and keep each model's progress in its own run folder.</p>
 
@@ -42,7 +42,7 @@
 
 <div class="metrics"><div class="metric"><small>State</small><strong id="running">-</strong></div><div class="metric"><small>Training steps</small><strong id="steps">-</strong></div><div class="metric"><small>Completed rounds</small><strong id="round">-</strong></div><div class="metric"><small>Recent success / goal rate</small><strong id="rate">-</strong></div></div>
 
-<h2>Reward settings</h2><p id="rewardHelp"></p><p>Guidance is always active. Green: predicted puck path and interception. Orange: planned shot. Defend first; attack after controlling a slow puck.</p><div id="rewards"></div><h2>Why episodes end</h2><p>Recent training episodes per active optimizer (up to 500 each). League evaluation scores are separate. Counts clear after two minutes without updates.</p><pre id="diagnostics">Waiting for training episodes.</pre>
+<h2>Reward settings</h2><p id="rewardHelp"></p><p>Movement and game modes support timed paddle trajectories. Game tactical guidance is always active. Green: predicted puck path and interception. Orange: planned shot. Blue points: timed paddle trajectory; pink arrow: target paddle velocity. Defend first; attack after controlling a slow puck.</p><div id="rewards"></div><h2>Why episodes end</h2><p>Recent training episodes per active optimizer (up to 500 each). League evaluation scores are separate. Stopped runs retain the latest sample, marked stale after two minutes.</p><h2>Training analysis &amp; reward recommendations</h2><section id="analysis"></section><pre id="diagnostics">Waiting for training episodes.</pre>
 
 <div class="footer actions"><button id="apply">Apply reward changes</button><button id="defaults" class="secondary">Load defaults into sliders</button></div>
 
@@ -53,6 +53,16 @@
 const token='__TOKEN__',el=id=>document.getElementById(id);let state=null,fields={},selection='',busy=false;
 
 const selected=()=>state?.runs.find(r=>r.name===el('run').value);
+
+
+let lastDefaultSource=null;
+function followLatestSource(choice,id){
+ const select=el(id);if(!choice?.name||document.activeElement===select)return;
+ const key=choice.name+':'+choice.revision;
+ if(key!==lastDefaultSource && Array.from(select.options).some(o=>o.value===choice.name)){
+  select.value=choice.name;lastDefaultSource=key;
+ }
+}
 
 function message(text){el('message').textContent=text;}
 
@@ -79,7 +89,7 @@ function buildRewards(v){fields=state.controls[el('mode').value];el('rewards').r
 
 function selectRun(){const run=selected();el('displayName').value=run?(run.display_name||run.name):'';if(run){el('workers').value=run.num_envs||1;el('candidates').value=run.candidates||2;el('mode').value=run.mode||'movement';el('name').value=run.name;buildRewards({...state.defaults,...run.curriculum});}else{el('name').value=el('mode').value+'-'+Date.now();buildRewards(state.defaults);}update();}
 
-function newRun(initial=''){selection='';el('run').value='';selectRun();el('initial').value=initial;el('name').focus();el('name').select();message(initial?'Choose a name for a new run using '+initial+' champion.':'New run: enter a name and choose a starting model.');}
+function newRun(initial=el('initial').value){selection='';el('run').value='';selectRun();el('initial').value=initial;el('name').focus();el('name').select();message(initial?'Choose a name for a new run using '+initial+' champion.':'New run: enter a name and choose a starting model.');}
 
 function syncOptions(id,empty){const select=el(id);if(document.activeElement===select)return;const desired=[["",empty],...(id==='initial'?(state.model_sources||state.runs):state.runs).filter(r=>id!=='initial'||r.checkpoint).map(r=>[r.name,(r.display_name&&r.display_name!==r.name?r.display_name+' ['+r.name+']':r.name)+(r.running?' / running':'')])];if(JSON.stringify(Array.from(select.options,o=>[o.value,o.text]))===JSON.stringify(desired))return;const choice=select.value;select.replaceChildren(...desired.map(([value,text])=>new Option(text,value)));select.value=desired.some(([value])=>value===choice)?choice:'';}
 
@@ -99,7 +109,7 @@ function update(){const run=selected(),exists=!!run,active=state.runs.some(r=>r.
 
  el('root').textContent='Runs folder: '+state.root;
 
- el('diagnostics').textContent=JSON.stringify({save_percentage:run?.diagnostics?.save_percentage,defense_attempts:run?.diagnostics?.defense_attempts,...run?.diagnostics?.recent_counts},null,2);
+ showAnalysis(run?.diagnostics,run?.curriculum);el('diagnostics').textContent=JSON.stringify({save_percentage:run?.diagnostics?.save_percentage,defense_attempts:run?.diagnostics?.defense_attempts,...run?.diagnostics?.recent_counts},null,2);
  el('details').textContent=JSON.stringify({previous_training_stages:run?.lineage||[],current_mode:run?.mode,parallel_workers:run?.num_envs||1,total_steps_per_second:run?.training_steps_per_second,last_match:run?.last_match||null,league_results:run?.last_league||null,league_candidate_steps:run?.candidate_steps||null,league_evaluation_progress:run?.evaluation?.length||0,recent_episodes:episodes.slice(-5)},null,2);
 
  const reward=run?.reward_update;el('status').textContent=run?('Phase: '+(run.phase||'starting')+' / '+(run.checkpoint||'waiting for first checkpoint')+(run.save_pending?' / save queued':'')+(run.queued_rewards||run.applying_rewards?' / rewards queued':reward?' / rewards '+reward.status:'')+(run.exit_code?' / trainer exited with error '+run.exit_code+'; inspect its .trainer.log file':'')):'Create a run or select an existing checkpoint.';
@@ -113,7 +123,7 @@ function update(){const run=selected(),exists=!!run,active=state.runs.some(r=>r.
 
 async function refresh(){try{const response=await fetch('/api/state');if(!response.ok)throw Error('Panel unavailable');const incoming=await response.json();const first=!state;state=incoming;el('workers').max=state.cpu_count||32;
 
- syncOptions('run','Create a new run');syncOptions('initial','New untrained model');
+ syncOptions('run','Create a new run');syncOptions('initial','New untrained model');followLatestSource(state.default_source,'initial');
 
  if(selection&&state.runs.some(r=>r.name===selection)){el('run').value=selection;selection='';selectRun();}else if(first)buildRewards(state.defaults);update();
 
@@ -127,7 +137,7 @@ el('run').onchange=()=>{selection='';selectRun();message(selected()?'Loaded '+se
 
 el('mode').onchange=()=>{if(el('mode').value==='league'&&Number(el('workers').value)<2)el('workers').value=2;newRun(el('initial').value);};
 
-el('start').onclick=async()=>{const name=el('run').value||el('name').value.trim();const ok=await action('start',{name,mode:el('mode').value,resume:!!el('run').value,num_envs:Number(el('workers').value),candidates:Number(el('candidates').value),initial_run:el('initial').value,render:el('render').checked,fast_servo:el('fastServo').checked,values:values()});if(ok)selection=name;};
+el('start').onclick=async()=>{const name=el('run').value||el('name').value.trim();const ok=await action('start',{name,mode:el('mode').value,resume:!!el('run').value,num_envs:Number(el('workers').value),candidates:Number(el('candidates').value),initial_run:el('initial').value,render:el('render').checked,fast_servo:el('fastServo').checked,values:values()});if(ok){selection=name;lastDefaultSource=null;await refresh();}};
 
 for(const id of ['stop','save','watch'])el(id).onclick=()=>action(id,{name:el('run').value});
 
@@ -143,5 +153,24 @@ el('use').onclick=()=>newRun(el('run').value);
 
 refresh();setInterval(refresh,2000);
 
+
+function showAnalysis(d,applied){
+ const root=el('analysis');root.replaceChildren();const a=d?.analysis;
+ const intro=document.createElement('p');intro.textContent='Sequence: Intercept → Control → Setup → Strike → Recover. Guidance chooses targets; the policy still controls the joints.';root.append(intro);
+ if(!a){root.append(document.createTextNode('Waiting for completed training episodes.'));return;}
+ const m=a.metrics||{},p=document.createElement('p');p.textContent=`${m.episodes||0} measured episodes with matching settings. ${d.stale?'Saved sample — no recent updates. ':''}Contacts: ${((m.contact_attempt_rate||0)*100).toFixed(0)}% of episodes. Idle away from target: ${((m.idle_fraction||0)*100).toFixed(0)}%. Shot error: ${m.mean_shot_error_deg==null?'not measured':m.mean_shot_error_deg.toFixed(1)+'°'}.`;root.append(p);
+ const details=document.createElement('details'),label=document.createElement('summary'),pre=document.createElement('pre');label.textContent='Stage counts and mean reward contributions';pre.textContent=JSON.stringify({stage_steps:m.stage_steps,trajectory_position_error_m:m.trajectory_position_error_m,trajectory_velocity_error_m_s:m.trajectory_velocity_error_m_s,mean_reward_components:m.mean_reward_components},null,2);details.append(label,pre);root.append(details);
+ const mismatch=m.settings&&Object.keys(m.settings).some(k=>applied?.[k]!=null&&m.settings[k]!==applied[k]);
+ if(mismatch)root.append(document.createTextNode('Sample uses older settings. Collect new episodes before applying suggestions.'));
+ for(const s of a.suggestions||[]){
+  if(!fields[s.field]||mismatch)continue;
+  const [label,min,max,step]=fields[s.field],old=Number(applied?.[s.field]??values()[s.field]);
+  const proposed=Number(Math.min(max,Math.max(min,Math.round(Math.max(old*s.factor,s.minimum)/step)*step)).toFixed(6));
+  if(proposed<=old)continue;
+  const row=document.createElement('p'),b=document.createElement('button');row.textContent=`${label}: ${old} → ${proposed}. ${s.reason} `;b.textContent='Load this suggestion';b.onclick=()=>{loadSuggestion(s.field,proposed);b.textContent='Loaded — click Apply rewards to queue';};row.append(b);root.append(row);
+ }
+ for(const note of a.notes||[]){const p=document.createElement('p');p.textContent=note;root.append(p);}
+}
+function loadSuggestion(k,v){el(k+'-number').value=v;el(k+'-slider').value=v;}
 </script></body></html>
 

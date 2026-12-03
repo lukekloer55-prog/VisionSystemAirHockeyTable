@@ -23,7 +23,7 @@ class CPUWorld(SkillsEnv):
         obs,info=super().reset(**kwargs)
         if getattr(self,'pool',None):self.opponent=self.pool[int(self.np_random.integers(len(self.pool)))]
         return obs,info
-    def live_state(self):return self.data.qpos.copy(),self.data.qvel.copy(),self.target.copy(),list(self.controlled_contacts)
+    def live_state(self):return self.data.qpos.copy(),self.data.qvel.copy(),self.target.copy(),list(self.controlled_contacts),self.guidance_snapshot()
 
 def worker(settings,curriculum,mode):
     import torch

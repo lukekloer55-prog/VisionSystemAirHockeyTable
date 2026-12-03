@@ -30,7 +30,7 @@ class Tests(unittest.TestCase):
  def test_speed_and_angle_quality(self):
   values=[]
   for velocity in ([0,.5],[0,1.5],[1.5,0]):
-   e=self.env(4);self.setpuck(e,[0,-.3],[0,0]);e.begin_step();self.setpuck(e,[0,-.3],velocity)
+   e=self.env(4);self.setpuck(e,[0,-.3],[0,0]);e.sequence[0].enter('setup');e.begin_step();self.setpuck(e,[0,-.3],velocity)
    _,_,term,_,info=e.finish_step(0,0,[True,False]);values.append(info['reward_components']['shot_quality']);self.assertTrue(term);self.assertEqual(info['outcome'],'hit_complete')
   self.assertGreater(values[1],values[0]);self.assertGreater(values[0],values[2])
  def test_defense_no_free_save_and_clear(self):
@@ -44,7 +44,9 @@ class Tests(unittest.TestCase):
  def test_tactical_switch(self):
   e=self.env(2);self.setpuck(e,[0,.2],[0,-.4]);self.assertTrue(e.advice().defending)
   self.setpuck(e,[0,-.2],[0,-.4]);self.assertTrue(e.advice().defending)
-  e.controlled_contacts[0]=True;e._advice_cache={};self.assertFalse(e.advice().defending)
+  e.sequence[0].update(*e.puck(),e.paddle(0)[0],True,.02,.45)
+  for _ in range(7):e.sequence[0].update(*e.puck(),e.paddle(0)[0],False,.02,.45)
+  e._advice_cache={};self.assertFalse(e.advice().defending)
  def test_save_percentage(self):
   with tempfile.TemporaryDirectory() as d:
    record(d,{'dones':[True,True],'infos':[{'drill':1,'outcome':'defense_save'},{'drill':1,'outcome':'timeout'}]})

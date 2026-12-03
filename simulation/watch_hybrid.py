@@ -26,11 +26,12 @@ def main():
                     while len(envs)<len(frames['qpos']):create()
                     for i,e in enumerate(envs):
                         if i>=len(frames['qpos']):break
-                        e.controlled_contacts=list(frames['controlled_contacts'][i]) if 'controlled_contacts' in frames else [False,False];e._advice_cache={};e._prediction_cache={};e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.data.mocap_pos[0]=[*frames['target'][i],.025];mujoco.mj_forward(e.model,e.data)
+                        e.controlled_contacts=list(frames['controlled_contacts'][i]) if 'controlled_contacts' in frames else [False,False];e._advice_cache={};e._prediction_cache={};e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.target=frames['target'][i].copy();e.data.mocap_pos[0]=[*e.target,.025];mujoco.mj_forward(e.model,e.data)
+                        if 'guidance' in frames:e.restore_guidance(frames['guidance'][i])
                 for i,e in enumerate(envs):
                     e.render()
                     age=time.time()-float(frames['updated'])
-                    e.viewer.set_texts((None,None,str(frames['labels'][i]),('Live: '+('DEFEND' if e.defending() else 'ATTACK') if e.mode=='game' else 'Live sampled state') if age<2 else 'Waiting for next state / trainer stopped'))
+                    e.viewer.set_texts((None,None,str(frames['labels'][i]),('Live: '+e.sequence[0].stage.upper()+' | '+e.trajectory_label() if e.mode=='game' else 'Live movement | '+e.trajectory_label()) if age<2 else 'Waiting for next state / trainer stopped'))
                 time.sleep(.03)
         else:
             from policy_compat import PPO
@@ -40,7 +41,7 @@ def main():
                 while True:
                     began=time.monotonic();obs,_,term,trunc,info=e.step(model.predict(obs,deterministic=True)[0])
                     if e.viewer is not None and not e.viewer.is_running():return
-                    e.render();e.viewer.set_texts((None,None,'Saved policy replay','CPU visualization, no learning'));time.sleep(max(0,e.settings.control_dt-(time.monotonic()-began)))
+                    e.render();e.viewer.set_texts((None,None,'Saved policy replay','CPU replay, no learning | '+(e.sequence[0].stage.upper() if e.mode=='game' else 'movement | '+e.trajectory_label())));time.sleep(max(0,e.settings.control_dt-(time.monotonic()-began)))
                     if term or trunc:print(info['outcome'],flush=True);break
     except KeyboardInterrupt:pass
     finally:

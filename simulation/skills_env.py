@@ -59,11 +59,17 @@ class Curriculum:
     shot_speed_m_s: float = 1.5
     approach_speed_m_s: float = 1.0
     planning_horizon_s: float = .6
+    trajectory_enabled: float = 1.0
+    trajectory_position_cost: float = 2.0
+    trajectory_velocity_cost: float = .2
+    paddle_speed_limit_m_s: float = 1.5
+    paddle_accel_limit_m_s2: float = 4.0
     def validate(self):
-        weights={'intercept_reward','intercept_reward_budget','attack_stationary_fraction','shot_quality_reward','save_reward','attack_angle_deg','braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
+        weights={'trajectory_enabled','trajectory_position_cost','trajectory_velocity_cost','intercept_reward','intercept_reward_budget','attack_stationary_fraction','shot_quality_reward','save_reward','attack_angle_deg','braking_cost','settling_reward','movement_stage','game_drill','center_crossing_cost','reach_reward','progress_weight','time_cost','joint_travel_cost','closing_cost','failure_cost','goal_reward','contact_reward','pursuit_cost','hit_bonus_budget','shot_guidance','defense_cost','behind_cost','idle_cost','tactical_progress_weight','shot_alignment_reward','shot_progress_weight','bank_goal_bonus'}
         for k,v in asdict(self).items():
             if not math.isfinite(v) or (v<0 and k!='attack_angle_deg') or (v==0 and k not in weights):
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
+        if self.trajectory_enabled not in (0,1):raise ValueError('Trajectory guidance must be 0 or 1')
         if self.movement_stage not in (0,1,2):raise ValueError('Movement stage must be 0, 1 or 2')
         if self.game_drill not in (0,1,2,3,4):raise ValueError('Game drill must be 0..4')
         if not 0<=self.attack_stationary_fraction<=1:raise ValueError('Stationary fraction must be 0..1')
@@ -131,6 +137,10 @@ class SkillsEnv(gym.Env):
             self.curriculum=previous
             raise
         self.workspace=workspace
+        if previous!=self.curriculum and hasattr(self,'trajectories'):
+            from paddle_trajectory import PaddleTrajectory
+            self.trajectories=[PaddleTrajectory(),PaddleTrajectory()];self._sampled_trajectories=None
+        if hasattr(self,'episode_analysis') and previous!=self.curriculum:self.episode_analysis['mixed_settings']=True
         self._advice_cache={}
 
     def target_workspace(self):
@@ -150,6 +160,9 @@ class SkillsEnv(gym.Env):
             point=np.asarray(point)
             return bool(point.shape==(2,) and np.isfinite(point).all()
                         and abs(point[0])<WIDTH/2-r and -LENGTH/2+r<point[1]<-r)
+        return self.arm_target_valid(point)
+
+    def arm_target_valid(self,point):
         try:q=motor_targets(np.asarray(point)-[0,BASE_Y])
         except ValueError:return False
         if np.max(np.abs(q))>self.settings.action_angle_rad:return False
@@ -180,11 +193,7 @@ class SkillsEnv(gym.Env):
     def guided(self):return self.mode=='game'
 
     def defending(self,side=0):
-        p,v=self.puck(side)
-        # Begin with defense. Attack only a slow puck on our half after contact,
-        # or an initially stationary puck. A fast shot immediately restores defense.
-        touched=getattr(self,'controlled_contacts',[False,False])[side]
-        return bool(p[1]>=0 or np.linalg.norm(v)>self.curriculum.control_speed_m_s or (not touched and np.linalg.norm(v)>.05))
+        return self.sequence[side].stage in ('intercept','control','recover') if hasattr(self,'sequence') else True
 
     def prediction(self,side=0):
         from tactics import puck_path,interception
@@ -200,6 +209,7 @@ class SkillsEnv(gym.Env):
     def advice(self,side=0):
         from tactics import plan
         cache=getattr(self,'_advice_cache',{})
+        if side in cache:return cache[side]
         if side not in cache:
             p,v=self.puck(side);pad,_=self.paddle(side);other,ov=self.paddle(1-side)
             if self.solo:other,ov=np.array([-100.,-100.]),np.zeros(2)
@@ -216,14 +226,42 @@ class SkillsEnv(gym.Env):
             a.direction=direction;a.strike_velocity=direction*self.curriculum.shot_speed_m_s
             a.target=a.contact-(RADIUS+self.settings.paddle_diameter_m/2)*direction
             a.path=[a.contact.copy(),a.contact+.5*direction];a.valid=True;a.kind=0
+        if hasattr(self,'sequence'):cache[side]=self.sequence[side].shape(cache[side],self.settings.paddle_diameter_m/2)
         self._advice_cache=cache
         return cache[side]
+
+    def update_trajectories(self,dt):
+        if not self.curriculum.trajectory_enabled:return
+        for side in range(1 if self.mode=='movement' or self.solo else 2):
+            a=self.advice(side) if self.mode=='game' else None
+            p,v=self.paddle(side);stage=self.sequence[side].stage if a is not None else 'movement'
+            destination=a.target if a is not None else self.target
+            end_velocity=a.strike_velocity if stage=='strike' else np.zeros(2)
+            radius=self.settings.paddle_diameter_m/2
+            def reachable(q):
+                return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q))
+            generation=getattr(self.trajectories[side],'generation',0)
+            self.trajectories[side].update(dt,p,v,destination,end_velocity,stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable,a.time if stage=='intercept' else 0.)
+            trajectory=self.trajectories[side]
+            if trajectory.valid and generation!=trajectory.generation:
+                joints=[motor_targets(q-[0,BASE_Y]) for q in trajectory.points]
+                trajectory.limit_joint_slew(joints,self.settings.target_slew_rad_s)
+                trajectory.deadline_missed=bool(stage=='intercept' and a.time>0 and trajectory.duration>a.time)
+            if stage=='strike' and self.trajectories[side].valid:self.sequence[side].strike_limit=max(.45,self.trajectories[side].duration+.18)
+
+    def trajectory_state(self,side=0):
+        if not self.curriculum.trajectory_enabled:return {'valid':False,'points':[]}
+        if self._sampled_trajectories is not None:return self._sampled_trajectories[side] if side<len(self._sampled_trajectories) else {'valid':False,'points':[],'reason':'older live sample has no trajectory'}
+        return self.trajectories[side].snapshot()
 
     def begin_step(self):
         # Freeze the previous target for progress credit: moving the target cannot
         # itself generate a reward. Used by BOTH CPU and MJX paths.
         self._advice_cache={};self._prediction_cache={}
         self.wall_contact=False
+        self._trajectory_goal=None
+        if self.curriculum.trajectory_enabled and self.trajectories[0].valid:
+            self._trajectory_goal=self.trajectories[0].at(self.trajectories[0].age+self.settings.control_dt)
         self._old_puck=self.puck()[0].copy()
         if self.mode=='game':
             self._old_advice=self.advice(0)
@@ -237,6 +275,8 @@ class SkillsEnv(gym.Env):
         else:other=otherv=np.zeros(2)
         duration=self.curriculum.movement_seconds if self.mode=='movement' else self.curriculum.rally_seconds
         extra=self.advice(side).features() if self.mode=='game' and self.guided() else np.zeros(12)
+        trajectory=self.trajectory_state(side)
+        if trajectory['valid']:extra[2:4]=trajectory['position'];extra[4:6]=trajectory['velocity'];extra[8]=trajectory['arrival_seconds']
         return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement'),*extra],np.float32)
 
     def sample_target(self):
@@ -292,12 +332,20 @@ class SkillsEnv(gym.Env):
                 for i,axis in enumerate(('x','y')):
                     self.data.joint('puck_'+axis).qpos[0]=source[i]
                     self.data.joint('puck_'+axis).qvel[0]=velocity[i]
+        from play_sequence import PlaySequence
+        from paddle_trajectory import PaddleTrajectory
+        self.trajectories=[PaddleTrajectory(),PaddleTrajectory()];self._sampled_trajectories=None
+        self.sequence=[PlaySequence(),PlaySequence()];self.analysis_settings=asdict(self.curriculum);self.episode_analysis={'steps':0,'contacts':0,'idle_steps':0,'setup_steps':0,'setup_idle_steps':0,'recovery_steps':0,'recovery_distance_sum':0.,'intercept_steps':0,'covered_intercept_steps':0,'near_target_steps':0,'near_target_fast_steps':0,'angle_count':0,'angle_error_sum':0.,'stage_counts':{},'reward_totals':{}}
         self.controlled_contacts=[False,False];self.intercept_budget=self.curriculum.intercept_reward_budget;self._prediction_cache={}
         self.drill_touched=False;self.drill_hit_paid=False;self.drill_bank=False;self.drill_initial_speed=float(np.linalg.norm(self.puck()[1]))
         mujoco.mj_forward(self.model,self.data)
         if self.mode=='movement':
             self.target=self.sample_target();self.data.mocap_pos[0]=[*self.target,.025]
             mujoco.mj_forward(self.model,self.data)
+        if self.mode=='game':
+            for side in range(1 if self.solo else 2):
+                pp,vv=self.puck(side);self.sequence[side].update(pp,vv,self.paddle(side)[0],False,0.,self.curriculum.control_speed_m_s)
+        self.update_trajectories(0.)
         return self.observation(),{}
 
     def step(self,action):
@@ -381,6 +429,10 @@ class SkillsEnv(gym.Env):
                 self.last_hitter=0 if hits[0] and not hits[1] else 1 if hits[1] and not hits[0] else None
                 self.bank_after_hit=False
             if self.last_hitter==0 and getattr(self,'wall_contact',False):self.bank_after_hit=True
+            for side in range(1 if self.solo else 2):
+                pp,vv=self.puck(side);previous=self.advice(side)
+                self.sequence[side].update(pp,vv,self.paddle(side)[0],hits[side],dt,self.curriculum.control_speed_m_s,previous)
+            self._advice_cache={}
             advice=self.advice()
             # Bounded placement reward on a reachable future puck path, never an
             # infinite line or a stationary puck. Failure overrides credit below.
@@ -410,6 +462,10 @@ class SkillsEnv(gym.Env):
             if self.last_hitter==0:
                 parts['scoring_progress']=self.curriculum.shot_progress_weight*float(np.clip(p[1]-getattr(self,'_old_puck',p)[1],-.1,.1))
             if outcome=='goal' and winner==0 and self.bank_after_hit:parts['bank_goal']=self.curriculum.bank_goal_bonus
+        if getattr(self,'_trajectory_goal',None) is not None:
+            desired,desired_velocity=self._trajectory_goal
+            parts['trajectory_position']=-self.curriculum.trajectory_position_cost*dt*min(float(np.linalg.norm(pad-desired)),1.)
+            parts['trajectory_velocity']=-self.curriculum.trajectory_velocity_cost*dt*min(float(np.linalg.norm(speed-desired_velocity)),5.)
         drill_success=False;shot_speed=None;shot_angle_error=None
         if self.solo:
             p,v=self.puck();drill=int(self.curriculum.game_drill)
@@ -439,10 +495,56 @@ class SkillsEnv(gym.Env):
             parts['failure']=-self.curriculum.failure_cost if invalid or failures[0] else self.curriculum.failure_cost
         truncated=bool(not terminated and not getattr(self,'unlimited_rally',False) and self.data.time>=duration)
         if truncated:outcome='timeout'
+        stats=self.episode_analysis
+        if getattr(self,'_trajectory_goal',None) is not None:
+            q,v=self._trajectory_goal;stats['trajectory_steps']=stats.get('trajectory_steps',0)+1
+            stats['trajectory_position_error_sum']=stats.get('trajectory_position_error_sum',0.)+float(np.linalg.norm(pad-q))
+            stats['trajectory_velocity_error_sum']=stats.get('trajectory_velocity_error_sum',0.)+float(np.linalg.norm(speed-v))
+        stats['steps']+=1;stats['contacts']+=int(bool(hits[0]))
+        stage=self.sequence[0].stage if self.mode=='game' else 'movement'
+        stats['stage_counts'][stage]=stats['stage_counts'].get(stage,0)+1
+        if self.mode=='movement' and np.linalg.norm(pad-self.target)<.15:
+            stats['near_target_steps']+=1;stats['near_target_fast_steps']+=int(np.linalg.norm(speed)>self.curriculum.target_speed_limit_m_s)
+        if self.mode=='game':
+            target=self.advice().target;distance=float(np.linalg.norm(pad-target));idle=distance>.08 and np.linalg.norm(speed)<.03
+            stats['idle_steps']+=int(idle)
+            if stage=='intercept':
+                _,_,reachable,_=self.prediction()
+                if reachable is not None:stats['intercept_steps']+=1;stats['covered_intercept_steps']+=int(np.linalg.norm(pad-reachable)<.15)
+            if stage=='setup':stats['setup_steps']+=1;stats['setup_idle_steps']+=int(idle)
+            if stage=='recover':stats['recovery_steps']+=1;stats['recovery_distance_sum']+=distance
+            if hits[0] and getattr(self,'_old_advice',None) is not None and not self._old_advice.defending and np.linalg.norm(self._old_advice.direction)>.5:
+                velocity=self.puck()[1];err=math.degrees(math.acos(float(np.clip(velocity@self._old_advice.direction/max(np.linalg.norm(velocity),1e-9),-1,1))))
+                stats['angle_count']+=1;stats['angle_error_sum']+=err
+        for key,value in parts.items():stats['reward_totals'][key]=stats['reward_totals'].get(key,0.)+float(value)
         self.done=terminated or truncated
+        if self.done:stats['mode']=self.mode;stats['settings']=self.analysis_settings;stats['outcome']='invalid_physics' if invalid else next((x for x in failure_reasons if x),outcome)
+        self.update_trajectories(dt)
         obs=np.nan_to_num(self.observation(),nan=0,posinf=0,neginf=0)
         reward=float(np.nan_to_num(sum(parts.values()),nan=-self.curriculum.failure_cost))
-        return obs,reward,terminated,truncated,{'outcome':outcome,'failure_reasons':failure_reasons,'paddle_speed_m_s':float(np.linalg.norm(speed)),'winner':winner,'is_success':(drill_success and not invalid and not any(failures) if self.solo else winner==0 if self.mode=='game' else success),'drill':int(self.curriculum.game_drill) if self.solo else 0,'shot_speed_m_s':shot_speed,'shot_angle_error_deg':shot_angle_error,'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
+        return obs,reward,terminated,truncated,{'sequence_stage':stage,'episode_analysis':deepcopy(stats) if self.done else None,'outcome':outcome,'failure_reasons':failure_reasons,'paddle_speed_m_s':float(np.linalg.norm(speed)),'winner':winner,'is_success':(drill_success and not invalid and not any(failures) if self.solo else winner==0 if self.mode=='game' else success),'drill':int(self.curriculum.game_drill) if self.solo else 0,'shot_speed_m_s':shot_speed,'shot_angle_error_deg':shot_angle_error,'tip_angle_deg':angle,'joint_travel_rad':self.travel,'target_distance_m':float(np.linalg.norm(pad-self.target)) if self.mode=='movement' else None,'reward_components':parts,'center_overshoot_m':center_overshoot,'tactical_state':('defend' if self.advice().defending else 'attack') if self.mode=='game' else 'movement','suggested_shot':(['left bank','straight','right bank'][self.advice().kind+1]) if self.mode=='game' else None}
+
+    def guidance_snapshot(self):
+        import json
+        from dataclasses import asdict
+        return json.dumps([{'stage':seq.stage,'advice':asdict(self.advice(i)),'trajectory':self.trajectory_state(i)} for i,seq in enumerate(self.sequence)] if self.mode=='game' else [{'stage':'movement','trajectory':self.trajectory_state()}],default=lambda x:x.tolist())
+
+    def restore_guidance(self,payload):
+        import json
+        from tactics import Advice
+        entries=json.loads(str(payload));self._sampled_trajectories=[e.get('trajectory',{'valid':False,'points':[]}) for e in entries]
+        for i,entry in enumerate(entries):
+            if 'advice' not in entry:continue
+            self.sequence[i].enter(entry['stage'])
+            a=entry['advice']
+            for key in ('defend','target','contact','strike_velocity','direction'):a[key]=np.asarray(a[key])
+            a['path']=[np.asarray(x) for x in a['path']]
+            self._advice_cache[i]=Advice(**a)
+
+    def trajectory_label(self):
+        t=self.trajectory_state()
+        if not t['valid']:return 'Trajectory: '+t.get('reason','disabled')
+        return 'Paddle target %.2f m/s | ETA %.2f s%s' % (np.linalg.norm(t['velocity']),t['arrival_seconds'],' | interception deadline infeasible' if t.get('deadline_missed') else '')
 
     def render(self):
         if self.render_mode!='human':return
@@ -450,26 +552,33 @@ class SkillsEnv(gym.Env):
             import mujoco.viewer as mv
             self.viewer=mv.launch_passive(self.model,self.data)
             self.viewer.cam.lookat[:]=[0,0,0];self.viewer.cam.distance=3.;self.viewer.cam.azimuth=90;self.viewer.cam.elevation=-70
-        if self.mode=='game' and self.guided():
-            self.draw_advice(self.viewer.user_scn)
+        self.draw_advice(self.viewer.user_scn)
+        self.viewer.set_texts((None,None,'Stage: '+(self.sequence[0].stage.upper() if self.mode=='game' else 'MOVE / BRAKE / SETTLE'),self.trajectory_label()))
         self.viewer.sync()
 
     def draw_advice(self,scene,clear=True):
-        advice=self.advice()
+        advice=self.advice() if self.mode=='game' else None
         if clear:scene.ngeom=0
         def line(a,b,color):
             if scene.ngeom>=scene.maxgeom or np.linalg.norm(b-a)<1e-9:return
             g=scene.geoms[scene.ngeom]
             mujoco.mjv_initGeom(g,mujoco.mjtGeom.mjGEOM_CAPSULE,np.zeros(3),np.zeros(3),np.eye(3).ravel(),np.array(color,np.float32))
             mujoco.mjv_connector(g,mujoco.mjtGeom.mjGEOM_CAPSULE,.004,np.r_[a,.03],np.r_[b,.03]);scene.ngeom+=1
-        points,_,intercept,_=self.prediction()
-        for a,b in zip(points,points[1:]):line(a,b,[.1,1,.3,1])
-        if intercept is not None:
-            line(intercept+[-.025,0],intercept+[.025,0],[.1,1,.3,1])
-            line(intercept+[0,-.025],intercept+[0,.025],[.1,1,.3,1])
-        for a,b in zip(advice.path,advice.path[1:]):line(a,b,[1,.65,0,1])
-        t=advice.target;d=.02
+        if advice is not None:
+            points,_,intercept,_=self.prediction()
+            for a,b in zip(points,points[1:]):line(a,b,[.1,1,.3,1])
+            if intercept is not None:
+                line(intercept+[-.025,0],intercept+[.025,0],[.1,1,.3,1])
+                line(intercept+[0,-.025],intercept+[0,.025],[.1,1,.3,1])
+            for a,b in zip(advice.path,advice.path[1:]):line(a,b,[1,.65,0,1])
+        trajectory=self.trajectory_state()
+        waypoints=np.asarray(trajectory.get('points',[]))
+        for a,b in zip(waypoints,waypoints[1:]):line(a,b,[.35,.65,1,1])
+        for q in waypoints:line(q+[-.004,0],q+[.004,0],[.8,.9,1,1])
+        if trajectory['valid']:
+            q=np.asarray(trajectory['position']);v=np.asarray(trajectory['velocity']);line(q,q+.1*v,[1,.2,.6,1])
+        t=advice.target if advice is not None else self.target;d=.02
         line(t+[-d,-d],t+[d,d],[1,0,1,1]);line(t+[-d,d],t+[d,-d],[1,0,1,1])
-        line(advice.contact,advice.contact+.12*advice.direction,[0,1,1,1])
+        if advice is not None:line(advice.contact,advice.contact+.12*advice.direction,[0,1,1,1])
     def close(self):
         if self.viewer is not None:self.viewer.close();self.viewer=None
