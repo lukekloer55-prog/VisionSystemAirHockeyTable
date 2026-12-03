@@ -1,4 +1,5 @@
 """GPU movement dashboard helpers; shares process ownership with CPU panel."""
+from latest_model import remember,preferred
 import json,os,subprocess,threading,io,zipfile,sys
 from pathlib import Path
 from dataclasses import asdict
@@ -43,7 +44,7 @@ def state(c):
     for row in c.state()['runs']:
         if row.get('checkpoint'):sources.append({'name':row['name'],'label':'CPU: '+row.get('display_name',row['name']),'curriculum':row.get('curriculum',{})})
     sources += [{'name':r['name'],'label':'GPU/hybrid: '+r['name'],'curriculum':r.get('curriculum',{})} for r in runs if r.get('checkpoint')]
-    return {'sources':sources,'cpu_count':min(32,os.cpu_count() or 1),'runs':runs,'controls':controls('movement'),'controls_by_mode':{m:controls(m) for m in ('movement','selfplay','league')},'defaults':asdict(Curriculum())}
+    return {'default_source':preferred(c.root,sources),'sources':sources,'cpu_count':min(32,os.cpu_count() or 1),'runs':runs,'controls':controls('movement'),'controls_by_mode':{m:controls(m) for m in ('movement','selfplay','league')},'defaults':asdict(Curriculum())}
 
 def action(c,kind,data):
     with c.lock:
@@ -79,6 +80,7 @@ def action(c,kind,data):
             opts={'cwd':str(c.code),'stdin':subprocess.DEVNULL,'stdout':subprocess.PIPE,'stderr':subprocess.STDOUT}
             if os.name=='nt':opts['creationflags']=subprocess.CREATE_NO_WINDOW
             c.process=subprocess.Popen(args,**opts);c.owned_run=path;c.gpu_launch={'name':path.name,'mode':mode,'num_envs':count,'cpu_envs':cpu,'total_envs':count+cpu,'phase':'starting'}
+            remember(c.root,path.name)
             c.log_thread=threading.Thread(target=c._logs,args=(c.process,path),daemon=True);c.log_thread.start()
             return {'message':'Starting GPU/hybrid training. Compilation can take minutes; training continues until Stop & save.'}
         if not (path/'mjx_run.json').exists():raise ValueError('Select a GPU run')
