@@ -18,12 +18,16 @@ class WorkerEnv(SkillsEnv):
             self.opponent=PPO.load(opponent_path,device='cpu') if opponent_path else None
             self._opponent_path=opponent_path
 
-def make_worker(mode,settings,curriculum,render):
+def make_worker(mode,settings,curriculum,render,planar_proxy=False):
     import torch
     torch.set_num_threads(1)
     from stable_baselines3.common.monitor import Monitor
-    return Monitor(WorkerEnv(mode,Settings(**settings),Curriculum(**curriculum),'human' if render else None))
+    env=WorkerEnv(mode,Settings(**settings),Curriculum(**curriculum),'human' if render else None)
+    if planar_proxy:
+        from hybrid_movement import apply_proxy
+        apply_proxy(env)
+    return Monitor(env)
 
-def make_parallel_env(mode,settings,curriculum,count,render=False):
+def make_parallel_env(mode,settings,curriculum,count,render=False,planar_proxy=False):
     from stable_baselines3.common.vec_env import SubprocVecEnv
-    return SubprocVecEnv([partial(make_worker,mode,asdict(settings),asdict(curriculum),render) for _ in range(count)],start_method='spawn')
+    return SubprocVecEnv([partial(make_worker,mode,asdict(settings),asdict(curriculum),render,planar_proxy) for _ in range(count)],start_method='spawn')

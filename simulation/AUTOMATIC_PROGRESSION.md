@@ -1,0 +1,173 @@
+# Automatic training progression
+
+This is a new, opt-in training method. Existing runs and their rewards are unchanged.
+It starts a fresh 36-input policy and trains nearby movement, wider movement,
+stationary-puck approach, moving-puck approach, slow defense, varied-speed defense,
+stationary contact direction, moving contact direction, stationary straight shots,
+moving straight shots, stationary bank shots, moving bank shots, then self-play.
+
+## Install and start
+
+Stop and save existing training. Extract the complete update into your simulation
+folder, replacing source files while keeping `runs` and your virtual environments.
+Restart the webpage server and refresh:
+
+```bash
+cd ~/robotics/airhockey-sim/simulation
+uv run --extra train python training_ui.py
+```
+
+Choose **Automatic training progression — start to self-play** at the top of either
+training page. Give the fresh model a new name. GPU defaults to 256 worlds + 0 CPU
+worlds, the user's previously fastest benchmark configuration. CPU-only supports
+1–32 worlds (limited by available cores in the page). GPU requires the existing
+`.venv-mjx` environment; there is no silent fallback. Extra CPU worlds share the
+active policy. More worlds do not necessarily mean faster learning.
+
+Click Start fresh progression. No source model is used: this curriculum is intended
+to learn the consistent observation contract from the ground up. All stages retain
+the same physical settings and policy parameters. Only the task and approved reward
+weights change. Existing manually trained models remain available on the normal pages.
+
+## Fixed training contract
+
+The initial physics uses the existing nameplate profile (2.39 N.m, 750 W, simulated
+Kp 25, Kd 0.4, command slew 8 rad/s), full +/-pi motor command range and the planar
+contact proxy shared with MJX. Those gains are simulation tuning, not measured servo
+dynamics. They are NOT automatically adjusted. A model that repeatedly encounters
+mechanical failures stops for attention rather than receiving stronger pursuit rewards.
+
+Advisory paddle paths are capped at 0.65 m/s and 1.5 m/s²; shot-speed target is 1 m/s.
+These are conservative starting choices, not proven optimal settings or guaranteed
+actual paddle speeds. The movement task requires 0.30 seconds within 15 mm and below
+0.12 m/s relative speed. Moving-puck approach has no paddle collision, as before.
+Contact drills use five desired angles (-45, -22.5, 0, 22.5, 45 degrees) distributed
+across training worlds and evaluation episodes. Bank/straight success uses the
+existing actual goal/contact/bounce conditions, not proximity to a displayed line.
+
+## How promotion works
+
+Default training blocks contain 262,144 environment transitions. Each block is
+followed by 32 deterministic evaluation episodes in CPU reference physics with the
+same planar proxy and fixed curriculum. Evaluation does not train the policy, adapt
+reward weights, or consume training random seeds. GPU solver agreement is still an
+empirical validation requirement; the CPU reference check is deliberately separate.
+
+Required success: nearby 90%; wider/approaches 85%; defense 80%; stationary contact
+80%; moving contact 75%; straight and bank shots 70%. In every case arm/physics
+failure rate must be <=2%, and restricted commands <=25%. Movement additionally
+requires <=2 target crossings at the 90th percentile and mean successful completion
+within 80% of the episode limit. Target crossings count consecutive near-target
+error vectors whose dot product changes to negative; this is a simple overshoot
+indicator, not a complete frequency-domain stability analysis.
+
+With 32 episodes, the 2% failure gate effectively requires zero observed failures.
+These finite-sample proportions are engineering gates, not statistical guarantees.
+Default promotion needs three consecutive passing checks. Each also retests ALL
+earlier skills at the same physical/task settings with a 10-percentage-point success
+tolerance and unchanged mechanical/settling gates. A forgotten skill schedules a
+rehearsal block before further promotion. A fresh set of 64 audit episodes must pass
+the current skill before advancement. Reward recommendations never use that audit.
+Repeated reference seeds make regressions comparable; fresh audits reduce, but do
+not eliminate, adaptive overfitting to the tests. There is no claim of full-table
+reachability or physical readiness based on these simulated gates.
+
+## Automatic reward trials
+
+The existing recommendation engine examines up to 500 completed training episodes,
+requiring at least 30 with matching settings. Only one approved shaping weight changes
+at a time, by at most 20%, and only when the stage is not passing:
+
+| Weight | Allowed automatic range |
+|---|---|
+| Braking cost | 0.5–8 |
+| Tactical progress | 1–8 |
+| Puck pursuit | 0.1–2 |
+| Shot alignment | 0.5–4 |
+| Defensive positioning | 0.5–8 |
+
+The next block tests the adjustment. If success falls by over ten percentage points,
+failure rate rises over two points, or the composite comparison score drops over 0.10,
+the policy, optimizer and weights are restored. The rejected setting is not retried in
+that stage. Retained trials mean 'did not exceed the regression threshold', not proven
+causal improvement. Learning noise can still affect decisions. Separately, regression
+against the best current-stage policy rolls back to that checkpoint.
+
+Goal rewards, success definitions, failure penalties, guard settings, physical limits,
+episode durations and promotion thresholds cannot be loosened by the optimizer.
+Training reward is never the promotion score. The comparison score combines success,
+failures, restricted commands and overshoot; it does not replace the explicit gates.
+The page lists every change and rollback. Disable automatic trials before creating
+a new run if a fixed-reward experiment is desired. Saved configurations are immutable.
+
+## Budgets, stopping and resuming
+
+Default limits: 40 blocks per stage and 12 blocks without meaningful comparison-score
+improvement. Three consecutive evaluations with >20% mechanical failure or >50%
+restricted commands also stop the curriculum. It reports **needs_attention**, saves,
+and NEVER advances merely because the budget expired. Explicit Resume grants another
+bounded attempt at the same stage; it does not lower standards.
+
+Stop & save works during training and evaluation. PPO checkpoints are committed at
+completed update boundaries (approximately every minute when rollouts permit), after
+blocks, and at curriculum decisions. A stop can save partial rollout experience in
+the step counter without a corresponding PPO update. On resume a new block begins;
+unfinished evaluation is repeated and training environment/RNG state is not restored
+bit-for-bit. An interrupted block still counts toward the stage budget. Crash recovery
+uses the last committed snapshot and can lose work after that checkpoint.
+
+Keep three recent snapshots, a current-stage best policy, a reward-trial rollback
+policy when needed, and one milestone per passed stage. Logs/decision history are
+bounded. At least 512 MiB free disk is checked before progression snapshots. Avoid
+changing code/runtime during a progression: resume validates a source fingerprint,
+package versions, geometry and observation schema. Restoring the original software
+or starting a separate manual run from the checkpoint is required after mismatch.
+
+Browser closure does not stop training. Closing the server normally requests a save
+and stop. This update does not install an automatic reboot service for progression;
+generic movement/league services are blocked from incorrectly resuming it. Keep the
+computer powered, prevent sleep and leave the server running. No seven-day soak test
+or native CUDA validation was performed on the development host.
+
+## Self-play handoff and visualization
+
+After all twelve solo gates, the coordinator creates `YOUR-RUN-selfplay`, initialized
+from the trained checkpoint and fixed physical settings. It resumes this child on
+later launches. The existing candidate/champion self-play trainer runs indefinitely;
+this is self-play, not an automatic switch into the separate historical league mode.
+Reward auto-tuning ends at the solo curriculum boundary: self-play retains the final
+weights and existing champion selection. A solo gate pass means ready to ATTEMPT
+self-play, not fully trained for all opponents or ready for real motors.
+
+The parent page forwards stop/save requests and displays the child's log. Open the
+regular CPU or GPU arena to see that child's tournament metrics. Child failure is
+reported rather than hidden; resume uses its committed checkpoint. Graceful stopping
+is attempted for 60 seconds, followed by termination and (after 90 seconds) killing
+a nonresponsive child. On Linux its process group is terminated too. Hard termination
+can lose uncommitted work; no system can promise recovery from disk failure.
+
+Replay checkpoint opens a frozen saved snapshot on the training PC, using matching
+proxy physics. Close/reopen to see a newer snapshot; it is not live training video.
+Download checkpoint & report exports current policy/rollback models, configuration,
+status and event logs. Stage milestones and the separate self-play folder are not
+inside this download: back up the whole run directory plus its self-play sibling to
+retain every stage. Existing general export/view controls still work for checkpoints.
+
+## Validation
+
+`check_progression.py` exercises config/gate validation, immutable objectives,
+bounded reward recommendations, all stage environments, a real deterministic CPU
+evaluation, real PPO train/save/resume, rollback, rehearsals, synthetic promotion
+and self-play launch, and direct authenticated dashboard handlers. Promotion tests
+inject known evaluation outcomes; they demonstrate orchestration, not successful
+learning. Real CUDA, native viewer interaction, long learning runs and seven-day
+endurance require testing on the training machine.
+
+Development validation completed: 14 progression tests, 29 existing staged/game/
+league regression tests, five consistent-control tests and five movement-trajectory
+tests passed. A separate real CPU test initialized self-play from a progression-format
+checkpoint, trained both candidates, completed a paired match, saved and resumed for
+another round. These deliberately short matches ended in draws and do not demonstrate
+playing skill. All Python sources parsed; dashboard JavaScript passed syntax checking.
+The page handlers were exercised directly without claiming a live browser or native
+viewer inspection. The full update archive was checked for ZIP integrity.

@@ -123,6 +123,7 @@ def main():
     p.add_argument('--threads',type=int,default=1)
     p.add_argument('--num-envs',type=int,default=None,help='Parallel CPU simulations, 1..32; resume defaults to saved count')
     p.add_argument('--render',action='store_true')
+    p.add_argument('--planar-proxy',action='store_true',help='Use the planar contact proxy consistently with progression/MJX')
     p.add_argument('--render-speed',type=float,default=1.)
     p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
     args=p.parse_args()
@@ -193,11 +194,15 @@ def main():
             state['num_envs']=args.num_envs
             mode='movement' if args.mode=='movement' else 'game'
             env=SkillsEnv(mode,settings,curr,'human' if args.render else None);envs.append(env)
+            state['planar_proxy']=state.get('planar_proxy',args.planar_proxy)
+            if state['planar_proxy']:
+                from hybrid_movement import apply_proxy
+                apply_proxy(env)
             if env.solo and state['phase']=='match':state['phase']='train_a';state['trained']=0
             train_env=env
             if args.num_envs>1:
                 from parallel_training import make_parallel_env
-                train_env=make_parallel_env(mode,settings,curr,args.num_envs,args.render);envs.append(train_env)
+                train_env=make_parallel_env(mode,settings,curr,args.num_envs,args.render,state['planar_proxy']);envs.append(train_env)
             print('CPU simulation workers:',args.num_envs,flush=True)
             state['target_sampling']='whole_robot_half_v1' if mode=='movement' else 'reachable_pursuit_v1'
             print('Whole-half target region (metres):' if mode=='movement' else 'Reachable pursuit region (metres):',env.workspace.min(0), 'to',env.workspace.max(0),flush=True)

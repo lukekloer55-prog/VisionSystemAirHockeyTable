@@ -1,0 +1,80 @@
+"""Ground-up curriculum decisions. Gates use task outcomes, never training reward."""
+from dataclasses import asdict, replace
+import math
+from skills_env import Curriculum
+
+VERSION = 1
+STAGES = [
+    ('nearby', 'Nearby movement and settling', 'movement', {'movement_stage': 1}, .90),
+    ('wider', 'Wider reachable movement', 'movement', {'movement_stage': 2}, .85),
+    ('approach', 'Approach a stationary puck', 'movement', {'movement_stage': 3}, .85),
+    ('moving_approach', 'Approach a slowly moving puck', 'movement', {'movement_stage': 4}, .85),
+    ('defense_slow', 'Defend slow incoming pucks', 'game', {'game_drill': 1, 'drill_speed_m_s': .6}, .80),
+    ('defense_fast', 'Defend varied incoming pucks', 'game', {'game_drill': 1, 'drill_speed_m_s': 1.5}, .80),
+    ('contact', 'Controlled contact: stationary puck', 'game', {'game_drill': 4, 'attack_stationary_fraction': 1.}, .80),
+    ('contact_moving', 'Controlled contact: moving puck', 'game', {'game_drill': 4, 'attack_stationary_fraction': 0.}, .75),
+    ('straight', 'Straight shots: stationary puck', 'game', {'game_drill': 2, 'attack_stationary_fraction': 1.}, .70),
+    ('straight_moving', 'Straight shots: moving puck', 'game', {'game_drill': 2, 'attack_stationary_fraction': 0.}, .70),
+    ('bank', 'Bank shots: stationary puck', 'game', {'game_drill': 3, 'attack_stationary_fraction': 1.}, .70),
+    ('bank_moving', 'Bank shots: moving puck', 'game', {'game_drill': 3, 'attack_stationary_fraction': 0.}, .70),
+]
+# Only shaping weights may adapt. Goal definitions, physics and gates are immutable.
+ADAPT = {'braking_cost': (.5, 8.), 'tactical_progress_weight': (1., 8.),
+         'pursuit_cost': (.1, 2.), 'shot_alignment_reward': (.5, 4.), 'defense_cost': (.5, 8.)}
+DEFAULTS = dict(backend='gpu', worlds=256, cpu_worlds=0, block_steps=262144,
+                eval_episodes=32, confirmations=3, max_stage_blocks=40,
+                plateau_blocks=12, seed=42, auto_rewards=True)
+
+def validate_config(value):
+    if not isinstance(value, dict) or set(value)-set(DEFAULTS):raise ValueError('Unknown progression setting')
+    c={**DEFAULTS, **value}
+    if c['backend'] not in ('cpu','gpu'):raise ValueError('Choose CPU or GPU physics')
+    for k,lo,hi in [('worlds',1,256),('cpu_worlds',0,32),('block_steps',128,10000000),
+                    ('eval_episodes',32,128),('confirmations',2,5),('max_stage_blocks',4,200),
+                    ('plateau_blocks',4,100),('seed',0,1000000)]:
+        if type(c[k]) is not int or not lo<=c[k]<=hi:raise ValueError(f'{k} must be an integer from {lo} to {hi}')
+    if type(c['auto_rewards']) is not bool:raise ValueError('auto_rewards must be boolean')
+    if c['backend']=='cpu' and (c['worlds']>32 or c['cpu_worlds']):raise ValueError('CPU mode supports 1..32 worlds and no extra GPU workers')
+    if c['plateau_blocks']>c['max_stage_blocks']:raise ValueError('Plateau budget must not exceed stage budget')
+    if c['block_steps']%(128*(c['worlds']+c['cpu_worlds'])):raise ValueError('Block steps must be a multiple of 128 times total worlds')
+    return c
+
+def curriculum(stage, weights=None):
+    # Fixed physical task difficulty; shaping weights cannot make tests easier.
+    c=replace(Curriculum(), target_hold_seconds=.30, paddle_speed_limit_m_s=.65,
+              paddle_accel_limit_m_s2=1.5, shot_speed_m_s=1., approach_speed_m_s=.65,
+              **STAGES[stage][3])
+    return replace(c, **(weights or {})).validate()
+
+def gates(stage, result, retention=False):
+    required=STAGES[stage][4]-(.10 if retention else 0.)
+    reasons=[]
+    if result['success_rate']<required:reasons.append(f"Success {result['success_rate']:.0%}; needs {required:.0%}")
+    if result['failure_rate']>.02:reasons.append('Arm/physics failures exceed 2%')
+    if result['guard_fraction']>.25:reasons.append('More than 25% of commands restricted')
+    if STAGES[stage][2]=='movement':
+        if result['overshoot_p90']>2:reasons.append('Repeated overshoot: 90th percentile exceeds two crossings')
+        if result['successful_time_fraction']>.8:reasons.append('Successful approaches consume over 80% of the time limit on average')
+    return reasons
+
+def quality(r):
+    return r['success_rate']-2*r['failure_rate']-.1*r['guard_fraction']-.02*min(r['overshoot_p90'],10)
+
+def regressed(old,new):
+    return (new['success_rate']<old['success_rate']-.10 or
+            new['failure_rate']>old['failure_rate']+.02 or quality(new)<quality(old)-.10)
+
+def proposal(analysis, weights, rejected):
+    for item in analysis.get('suggestions',[]):
+        k=item['field']
+        if k not in ADAPT:continue
+        old=weights.get(k,getattr(Curriculum(),k));lo,hi=ADAPT[k]
+        new=round(min(hi,max(lo,old*min(1.2,item.get('factor',1.2)),item.get('minimum',0))),5)
+        identity=f'{k}:{new}'
+        if new<=old or identity in rejected:continue
+        return {'field':k,'old':old,'new':new,'id':identity,'reason':item['reason']}
+    return None
+
+def plan():
+    return [{'id':s[0],'title':s[1],'mode':s[2],'success_required':s[4],
+             'settings':asdict(curriculum(i))} for i,s in enumerate(STAGES)]

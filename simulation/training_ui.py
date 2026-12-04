@@ -4,6 +4,7 @@ from latest_model import remember,preferred
 import gpu_panel
 import operations_panel
 import factorial_panel
+import progression_panel
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import io
@@ -87,6 +88,7 @@ class TrainingController:
  def start(self,data):
   with self.lock:
    name=data['name'];path=self.path(name);mode=data['mode']
+   if (path/'progression.json').exists():raise ValueError('Resume automatic runs from Automatic training progression')
    if (path/'mjx_run.json').exists():raise ValueError('Open the GPU movement page for this run')
    if mode not in ('movement','selfplay','league'):raise ValueError('Select a valid mode')
    if (self.process is not None and self.process.poll() is None) or any(self.running(p) for p in self.root.iterdir() if p.is_dir()):raise ValueError('Stop the active trainer and wait for its save before starting another mode')
@@ -137,6 +139,8 @@ class TrainingController:
   with self.lock:
    path=self.path(data['name'])
    if not path.exists():raise ValueError('Run does not exist')
+   if (path/'progression.json').exists() and action in ('stop','save','watch'):
+    return progression_panel.action(self,'replay' if action=='watch' else action,data)
    if action=='rename':
     self.snapshot(path)
     label=data.get('display_name')
@@ -152,6 +156,7 @@ class TrainingController:
      (path/'SAVE').touch();return {'message':'Checkpoint requested at the next training boundary; a running match finishes first.'}
     self.snapshot(path);return {'message':'This stopped run already has its last committed checkpoint.'}
    if action=='rewards':
+    if (path/'progression.json').exists():raise ValueError('Automatic progression owns its rewards; use its dedicated page')
     state,_=self.snapshot(path);values=validate(state['mode'],data['values'])
     atomic_json(path/'pending_rewards.json',{'revision':uuid.uuid4().hex,'values':values})
     return {'message':'Queued. Movement applies at the next learning batch; self-play and league apply at the next competition round. A stopped run applies on resume.'}
@@ -173,7 +178,7 @@ class TrainingController:
      z.writestr(name+'/CURRENT.json',json.dumps({'snapshot':folder.name}))
      for p in folder.iterdir():
       if p.is_file():z.write(p,name+'/'+folder.name+'/'+p.name)
-     for filename in ['events.jsonl','events.previous.jsonl','run_details.json','league_game.json']:
+     for filename in ['events.jsonl','events.previous.jsonl','run_details.json','league_game.json','progression.json','progression_status.json']:
       if (path/filename).exists():z.write(path/filename,name+'/'+filename)
     return buffer.getvalue()
    except FileNotFoundError:
@@ -209,6 +214,8 @@ class Dashboard:
     try:
      if route.path=='/':return self.send(200,Path(__file__).with_name('training_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
      if route.path=='/experiments':return self.send(200,Path(__file__).with_name('factorial_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
+     if route.path=='/progression':return self.send(200,Path(__file__).with_name('progression_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
+     if route.path=='/api/progression/state':return self.send(200,progression_panel.state(controller))
      if route.path=='/api/experiments/state':return self.send(200,factorial_panel.state(controller))
      if route.path=='/operations':return self.send(200,Path(__file__).with_name('operations_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
      if route.path=='/api/operations/state':return self.send(200,operations_panel.state(controller))
@@ -232,6 +239,7 @@ class Dashboard:
      data=json.loads(self.rfile.read(size));action=self.path.removeprefix('/api/')
      if not isinstance(data,dict):raise ValueError('Expected an object')
      if action.startswith('experiments/'):return self.send(200,factorial_panel.action(controller,action.split('/',1)[1],data))
+     if action.startswith('progression/'):return self.send(200,progression_panel.action(controller,action.split('/',1)[1],data))
      if action.startswith('operations/'):return self.send(200,operations_panel.action(controller,action.split('/',1)[1],data))
      if action.startswith('gpu/'):return self.send(200,gpu_panel.action(controller,action.split('/',1)[1],data))
      return self.send(200,controller.action(action,data))

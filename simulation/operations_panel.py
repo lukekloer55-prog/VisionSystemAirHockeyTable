@@ -50,6 +50,7 @@ def action(c, kind, data):
             return {'message':'Logout/reboot persistence enabled for this user.'}
         if kind not in ('start','stop'): raise ValueError('Unknown operation')
         p = c.path(data.get('name',''))
+        if (p/'progression.json').exists():raise ValueError('Automatic progression uses its dedicated page. Generic mode services cannot resume its curriculum.')
         if (p/'mjx_run.json').exists():
             m=json.loads((p/'mjx_run.json').read_text())
             if not (p/'latest.zip').exists(): raise ValueError('Save a checkpoint first.')

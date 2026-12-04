@@ -49,6 +49,7 @@ def state(c):
 def action(c,kind,data):
     with c.lock:
         path=c.path(data['name'])
+        if (path/'progression.json').exists():raise ValueError('Use the Automatic training progression page for this run')
         if kind=='start':
             if (c.process is not None and c.process.poll() is None) or any(c.running(p) for p in c.root.iterdir() if p.is_dir()):raise ValueError('Stop and save the active trainer first')
             count=data.get('num_envs',64)

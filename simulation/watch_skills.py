@@ -30,7 +30,11 @@ def main():
                     break
                 except FileNotFoundError:
                     if attempt==2:raise
-            if env is None:env=SkillsEnv('movement' if state['mode']=='movement' else 'game',Settings(**state['settings']),Curriculum(**state['curriculum']),'human')
+            if env is None:
+                env=SkillsEnv('movement' if state['mode']=='movement' else 'game',Settings(**state['settings']),Curriculum(**state['curriculum']),'human')
+                if state.get('planar_proxy') or state.get('backend')=='mjx-league-v1':
+                    from hybrid_movement import apply_proxy
+                    apply_proxy(env)
             env.reset(seed=episode);episode+=1
             print(f"Snapshot round {state['round']}, {state['phase']}; display episode {episode}",flush=True)
             while True:
