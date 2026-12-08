@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 
-MODES = ('movement', 'selfplay', 'league')
+MODES = ('movement', 'selfplay', 'league', 'progression')
 
 def command(args):
     try:
@@ -26,7 +26,7 @@ def state(c):
                 saved = (p/'latest.zip').exists()
             else:
                 m, _ = c.snapshot(p); saved = True
-            rows.append({'name':p.name,'mode':m.get('mode','movement'), 'running':c.running(p),'checkpoint':saved})
+            rows.append({'name':p.name,'mode':'progression' if (p/'progression.json').exists() else m.get('mode','movement'), 'running':c.running(p),'checkpoint':saved})
         except (ValueError, OSError, KeyError): continue
     services = []
     linux = sys.platform.startswith('linux')
@@ -50,12 +50,12 @@ def action(c, kind, data):
             return {'message':'Logout/reboot persistence enabled for this user.'}
         if kind not in ('start','stop'): raise ValueError('Unknown operation')
         p = c.path(data.get('name',''))
-        if (p/'progression.json').exists():raise ValueError('Automatic progression uses its dedicated page. Generic mode services cannot resume its curriculum.')
+        progression=(p/'progression.json').exists()
         if (p/'mjx_run.json').exists():
             m=json.loads((p/'mjx_run.json').read_text())
             if not (p/'latest.zip').exists(): raise ValueError('Save a checkpoint first.')
         else: m,_=c.snapshot(p)
-        mode=m.get('mode','movement')
+        mode='progression' if progression else m.get('mode','movement')
         if mode not in MODES: raise ValueError('Invalid run mode')
         if kind == 'start':
             if any(c.running(x) for x in c.root.iterdir() if x.is_dir()):

@@ -1,6 +1,6 @@
 # Automatic training progression
 
-This is a new, opt-in training method. Existing runs and their rewards are unchanged.
+Automatic progression now defaults to continuous operation. Existing policy weights, physics and rewards are retained on recognized upgrades. Ordinary manual training modes are unchanged. See HANDS_FREE_PROGRESSION.md for the updated operating procedure.
 It starts a fresh 36-input policy and trains nearby movement, wider movement,
 stationary-puck approach, moving-puck approach, slow defense, varied-speed defense,
 stationary contact direction, moving contact direction, stationary straight shots,
@@ -35,7 +35,7 @@ The initial physics uses the existing nameplate profile (2.39 N.m, 750 W, simula
 Kp 25, Kd 0.4, command slew 8 rad/s), full +/-pi motor command range and the planar
 contact proxy shared with MJX. Those gains are simulation tuning, not measured servo
 dynamics. They are NOT automatically adjusted. A model that repeatedly encounters
-mechanical failures stops for attention rather than receiving stronger pursuit rewards.
+mechanical failures restores the best available checkpoint and uses a conservative recovery trial; it does not increase pursuit rewards or relax mechanical gates.
 
 Advisory paddle paths are capped at 0.65 m/s and 1.5 m/s²; shot-speed target is 1 m/s.
 These are conservative starting choices, not proven optimal settings or guaranteed
@@ -90,23 +90,30 @@ The next block tests the adjustment. If success falls by over ten percentage poi
 failure rate rises over two points, or the composite comparison score drops over 0.10,
 the policy, optimizer and weights are restored. The rejected setting is not retried in
 that stage. Retained trials mean 'did not exceed the regression threshold', not proven
-causal improvement. Learning noise can still affect decisions. Separately, regression
-against the best current-stage policy rolls back to that checkpoint.
+causal improvement. Learning noise can still affect decisions. Separately, a moderate
+regression against the best current-stage policy gets one additional training block
+to recover, without new reward trials or promotion. Two consecutive regressed checks
+trigger rollback. A success/composite drop over 0.30, mechanical failure increase over
+two percentage points, or restricted commands over 50% triggers immediate rollback.
+Every policy or reward rollback halves the next PPO learning rate, starting at 0.0003
+and stopping at a floor of 0.00001. The current rate is saved and shown on the page;
+restoring an older best checkpoint cannot reset it to the original aggressive rate.
+Budgets and all promotion gates remain unchanged. This avoids identical-rate retries;
+it does not guarantee that a timeout-heavy policy will improve.
+Reward-only changes reuse the existing physics environments and MJX compiled function;
+task-stage changes still create the appropriate environment. Contact-direction targets
+are retained when updating shaping weights.
 
 Goal rewards, success definitions, failure penalties, guard settings, physical limits,
 episode durations and promotion thresholds cannot be loosened by the optimizer.
 Training reward is never the promotion score. The comparison score combines success,
 failures, restricted commands and overshoot; it does not replace the explicit gates.
-The page lists every change and rollback. Disable automatic trials before creating
+The page lists every change and rollback. Continuous recovery may trial bounded learning-rate/entropy settings independently of reward tuning. Disable automatic reward trials before creating
 a new run if a fixed-reward experiment is desired. Saved configurations are immutable.
 
 ## Budgets, stopping and resuming
 
-Default limits: 40 blocks per stage and 12 blocks without meaningful comparison-score
-improvement. Three consecutive evaluations with >20% mechanical failure or >50%
-restricted commands also stop the curriculum. It reports **needs_attention**, saves,
-and NEVER advances merely because the budget expired. Explicit Resume grants another
-bounded attempt at the same stage; it does not lower standards.
+Default recovery limits: 40 blocks per attempt or 12 blocks without meaningful comparison-score improvement. Three consecutive evaluations with >20% mechanical failure or >50% restricted commands also trigger recovery. In continuous mode, restore the best available policy, start another bounded optimizer trial and keep training the same skill. No stage is bypassed. With continuous mode explicitly disabled, these limits instead save and stop with needs_attention.
 
 Stop & save works during training and evaluation. PPO checkpoints are committed at
 completed update boundaries (approximately every minute when rollouts permit), after
@@ -122,12 +129,14 @@ bounded. At least 512 MiB free disk is checked before progression snapshots. Avo
 changing code/runtime during a progression: resume validates a source fingerprint,
 package versions, geometry and observation schema. Restoring the original software
 or starting a separate manual run from the checkpoint is required after mismatch.
+The continuous update recognizes the original progression release and both recovery releases, including their exact known Linux line-ending variants, by source fingerprint only,
+and still requires identical runtime, geometry and observation schema. Before migrating
+those releases it copies and verifies the committed snapshot before atomically publishing
+`before-recovery-update-<snapshot hash>` inside the run directory. An incomplete or
+changed backup is rejected rather than trusted. Resume the saved progression after installing the
+update; a fresh model is not required. Unknown source revisions remain rejected.
 
-Browser closure does not stop training. Closing the server normally requests a save
-and stop. This update does not install an automatic reboot service for progression;
-generic movement/league services are blocked from incorrectly resuming it. Keep the
-computer powered, prevent sleep and leave the server running. No seven-day soak test
-or native CUDA validation was performed on the development host.
+Browser closure does not stop training. For server-independent operation, stop and save, then select the saved progression on Performance & unattended operation and start its dedicated Linux service. Enable user lingering there for logout/reboot persistence. The service runs progression_supervisor.py, which retries failures with backoff and honors STOP. Ordinary page-launched training still stops when its server closes. Keep the PC powered and prevent sleep. No seven-day soak test or native CUDA validation was performed on the development host.
 
 ## Self-play handoff and visualization
 
@@ -152,6 +161,12 @@ Download checkpoint & report exports current policy/rollback models, configurati
 status and event logs. Stage milestones and the separate self-play folder are not
 inside this download: back up the whole run directory plus its self-play sibling to
 retain every stage. Existing general export/view controls still work for checkpoints.
+
+The readiness panel distinguishes the latest evaluated policy from the best saved
+policy, because the last evaluation may belong to a rejected checkpoint. Movement
+timeouts are split into never reaching the target tolerance, entering it only above
+the speed limit, or entering slowly but failing to hold position. Mean closest and
+final distances are recorded. These diagnostics do not change rewards or success gates.
 
 ## Validation
 

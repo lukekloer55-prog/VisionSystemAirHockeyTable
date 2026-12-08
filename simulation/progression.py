@@ -23,7 +23,7 @@ ADAPT = {'braking_cost': (.5, 8.), 'tactical_progress_weight': (1., 8.),
          'pursuit_cost': (.1, 2.), 'shot_alignment_reward': (.5, 4.), 'defense_cost': (.5, 8.)}
 DEFAULTS = dict(backend='gpu', worlds=256, cpu_worlds=0, block_steps=262144,
                 eval_episodes=32, confirmations=3, max_stage_blocks=40,
-                plateau_blocks=12, seed=42, auto_rewards=True)
+                plateau_blocks=12, seed=42, auto_rewards=True, continuous=True)
 
 def validate_config(value):
     if not isinstance(value, dict) or set(value)-set(DEFAULTS):raise ValueError('Unknown progression setting')
@@ -34,6 +34,7 @@ def validate_config(value):
                     ('plateau_blocks',4,100),('seed',0,1000000)]:
         if type(c[k]) is not int or not lo<=c[k]<=hi:raise ValueError(f'{k} must be an integer from {lo} to {hi}')
     if type(c['auto_rewards']) is not bool:raise ValueError('auto_rewards must be boolean')
+    if type(c['continuous']) is not bool:raise ValueError('continuous must be boolean')
     if c['backend']=='cpu' and (c['worlds']>32 or c['cpu_worlds']):raise ValueError('CPU mode supports 1..32 worlds and no extra GPU workers')
     if c['plateau_blocks']>c['max_stage_blocks']:raise ValueError('Plateau budget must not exceed stage budget')
     if c['block_steps']%(128*(c['worlds']+c['cpu_worlds'])):raise ValueError('Block steps must be a multiple of 128 times total worlds')
@@ -63,6 +64,34 @@ def quality(r):
 def regressed(old,new):
     return (new['success_rate']<old['success_rate']-.10 or
             new['failure_rate']>old['failure_rate']+.02 or quality(new)<quality(old)-.10)
+
+
+def rollback_decision(state, old, new):
+    """Allow one moderate dip to recover, but never defer a mechanical regression."""
+    if old is None or not regressed(old,new):
+        state['regression_streak']=0
+        return 'continue'
+    state['regression_streak']=state.get('regression_streak',0)+1
+    severe=(new['failure_rate']>old['failure_rate']+.02 or new['guard_fraction']>.5 or
+            new['success_rate']<old['success_rate']-.30 or quality(new)<quality(old)-.30)
+    return 'rollback' if severe or state['regression_streak']>=2 else 'observe'
+
+
+def reduce_learning_rate(state):
+    old=state.get('learning_rate',3e-4)
+    state['learning_rate']=max(1e-5,old*.5)
+    state['rollback_count']=state.get('rollback_count',0)+1
+    state['regression_streak']=0
+    return old,state['learning_rate']
+
+
+def recovery_profile(cycle, mechanical=False):
+    """Bounded sequential optimization trials; not a claim of optimal hyperparameters."""
+    if mechanical:return {'name':'careful recovery','learning_rate':3e-5,'entropy_coefficient':0.0}
+    profiles=[('steady refinement',1e-4,0.),('gentle exploration',1e-4,.002),
+              ('fine adjustment',3e-5,0.),('renewed learning',3e-4,.001)]
+    name,rate,entropy=profiles[(cycle-1)%len(profiles)]
+    return {'name':name,'learning_rate':rate,'entropy_coefficient':entropy}
 
 def proposal(analysis, weights, rejected):
     for item in analysis.get('suggestions',[]):

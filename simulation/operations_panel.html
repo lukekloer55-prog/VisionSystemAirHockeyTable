@@ -3,12 +3,12 @@
 <nav><a href="/">CPU training</a> · <a href="/gpu">CPU + GPU training</a></nav>
 <h1>Performance & unattended operation</h1>
 <section><h2>Performance</h2><p>System-wide CPU, RAM and GPU usage. Training speed appears on the training page.</p><label><input type="checkbox" id="auto" checked> Refresh performance every 5 seconds</label><button id="sample">Refresh now</button><pre id="performance">Sampling…</pre></section>
-<section><h2>Unattended training</h2><p>First test the run, then click <b>Stop & save</b> on its training page. Select the saved run here and start unattended operation. It continues without a round limit, saves checkpoints and restarts after process failures.</p>
+<section><h2>Unattended training</h2><p>Includes automatic progression. First create a checkpoint, then click <b>Stop & save</b> on its training page. Select the saved run here and start unattended operation. It continues without a round limit, saves checkpoints and restarts after process failures.</p>
 <label>Saved run <select id="run"><option value="">Select a run</option></select></label>
 <button id="start">Start unattended operation</button><button id="stop">Stop, save & disable restart</button>
 <h3>Continue after logout or reboot</h3><p id="linger"></p><button id="enable">Enable logout/reboot persistence</button>
 <p>Linux may require desktop authentication for this setting. Keep the PC powered and disable automatic suspend in its power settings. The webpage does not change sleep settings. Closing the browser does not stop the service. Reopen this dashboard to monitor it.</p>
-<h3>Service status</h3><pre id="services">Loading…</pre><p>The GPU service watchdog restarts a stalled trainer after 15 minutes. Stop & save disables automatic restart. A week-long run still depends on power, cooling and available disk space.</p></section><p id="message" role="status"></p>
+<h3>Service status</h3><pre id="services">Loading…</pre><p>The progression supervisor retries failures with 30-300 second backoff and restarts a trainer after 30 minutes without a heartbeat. Other GPU services use a 15-minute watchdog. Persistent disk or compatibility faults remain visible while retrying; they are not repaired automatically. Stop & save disables automatic restart. A week-long run still depends on power, cooling and available disk space.</p></section><p id="message" role="status"></p>
 <script>
 const token='__TOKEN__',el=id=>document.getElementById(id);let busy=false,rows=[];
 async function request(url,options){const r=await fetch(url,options),s=await r.json();if(!r.ok)throw Error(s.error||'Request failed');return s}

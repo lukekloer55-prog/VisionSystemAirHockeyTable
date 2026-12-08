@@ -18,7 +18,7 @@ class Tests(unittest.TestCase):
     def tearDown(self):self.tmp.cleanup()
     @patch.object(op.sys,'platform','linux')
     def test_start(self):
-        with patch.object(op,'command',side_effect=['inactive']*3+['Started']) as call:
+        with patch.object(op,'command',side_effect=['inactive']*4+['Started']) as call:
             self.assertEqual(op.action(self.c,'start',{'name':'example'})['message'],'Started')
             self.assertFalse((self.run/'STOP').exists())
             self.assertIn('--run-dir',call.call_args.args[0])

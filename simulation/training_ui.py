@@ -38,10 +38,12 @@ class TrainingController:
   return path
  def running(self,path):
   if self.process is not None and self.process.poll() is None and self.owned_run==path:return True
-  if not (path/'trainer.lock').exists():return False
-  try:
-   with RunLock(path/'trainer.lock'):return False
-  except RuntimeError:return True
+  for lock in (path/'trainer.lock',path.with_name('.'+path.name+'.supervisor.lock')):
+   if lock.exists():
+    try:
+     with RunLock(lock):pass
+    except RuntimeError:return True
+  return False
  def snapshot(self,path):
   for _ in range(3):
    try:return Store(path).load()

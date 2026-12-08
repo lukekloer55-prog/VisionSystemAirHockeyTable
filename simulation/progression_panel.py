@@ -10,9 +10,10 @@ def state(c):
         p=manifest.parent
         if p.is_symlink():continue
         c.path(p.name)
-        row={'name':p.name,'config':read(manifest,{}).get('config',{}),'running':c.running(p),
+        row={'name':p.name,'config':validate_config(read(manifest,{})['config']),'running':c.running(p),
              'checkpoint':(p/'CURRENT.json').exists(),'status':read(p/'progression_status.json',{}),
-             'log':tail(p.with_name(p.name+'.trainer.log')),'selfplay_log':tail(p/'selfplay.log')}
+             'supervisor':read(p/'supervisor_status.json',{}),
+             'log':tail(p/'worker.log') if (p/'worker.log').exists() else tail(p.with_name(p.name+'.trainer.log')),'selfplay_log':tail(p/'selfplay.log')}
         if c.owned_run==p and c.process is not None:row['exit_code']=c.process.poll()
         rows.append(row)
     return {'runs':rows,'defaults':DEFAULTS,'stages':plan()}
@@ -53,7 +54,7 @@ def action(c,kind,data):
         if config['cpu_worlds']>min(32,os.cpu_count() or 1) or config['backend']=='cpu' and config['worlds']>min(32,os.cpu_count() or 1):raise ValueError('CPU world count exceeds available cores')
         python=c.code/'.venv-mjx'/('Scripts/python.exe' if os.name=='nt' else 'bin/python') if config['backend']=='gpu' else Path(sys.executable)
         if not python.is_file():raise ValueError('Install the GPU training environment first, or choose CPU')
-        args=[str(python),'-u',str(c.code/'train_progression.py'),'--run-dir',str(run)]
+        args=[str(python),'-u',str(c.code/'progression_supervisor.py'),'--run-dir',str(run)]
         if not resume:
             from skills_controls import atomic_json
             path=c.root/'.ui-configs'/(run.name+'.progression.json');path.parent.mkdir(exist_ok=True)
