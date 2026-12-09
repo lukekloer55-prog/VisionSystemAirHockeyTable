@@ -126,6 +126,7 @@ def main():
     p.add_argument('--planar-proxy',action='store_true',help='Use the planar contact proxy consistently with progression/MJX')
     p.add_argument('--render-speed',type=float,default=1.)
     p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
+    p.add_argument('--teach-examples',action=argparse.BooleanOptionalAction,default=True,help='New runs: try verified successful demonstrations before PPO')
     args=p.parse_args()
     if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if args.num_envs is not None and not 1<=args.num_envs<=32:p.error('num-envs must be 1..32')
@@ -221,6 +222,11 @@ def main():
                     except (OSError,ValueError,KeyError,TypeError):source_label=source_run.name
                     state['lineage']=[*source.get('lineage',[]),{'run':source_run.name,'display_name':source_label,'mode':source['mode'],'checkpoint':args.initial_model.parent.name,'steps':source.get('total_steps',0)}]
                 else:models['champion']=PPO('MlpPolicy',train_env,device='cpu',seed=args.seed,verbose=0,n_steps=256,batch_size=64,n_epochs=5,learning_rate=3e-4,gamma=settings.gamma,policy_kwargs={'net_arch':[64,64]})
+                folder=store.save(state,models)
+            if not args.resume and args.teach_examples:
+                from teach_bootstrap import bootstrap
+                models['champion'],report=bootstrap(models['champion'],settings,curr,mode,run,args.seed,stop,state['planar_proxy'])
+                state['demonstration_report']=report
                 folder=store.save(state,models)
             print(f'Continuous {args.mode} training: {run.resolve()}',flush=True)
             print('Ctrl+C, SIGTERM, closing the viewer, or creating STOP in the run folder saves and stops.',flush=True)

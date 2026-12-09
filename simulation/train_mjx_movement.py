@@ -20,6 +20,7 @@ def main():
     p.add_argument('--curriculum',type=Path)
     p.add_argument('--seed',type=int,default=1)
     p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
+    p.add_argument('--teach-examples',action=argparse.BooleanOptionalAction,default=True,help='New runs: try verified successful demonstrations before PPO')
     args=p.parse_args()
     if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if not 1<=args.num_envs<=256 or not 0<=args.cpu_envs<=min(32,os.cpu_count() or 1) or args.steps<0:p.error('GPU worlds 1..256; CPU worlds 0..available cores (max 32)')
@@ -115,6 +116,11 @@ def main():
                 from joint_travel import rescale_actor
                 rescale_actor(model,original_action_scale,settings.action_angle_rad)
                 meta['action_scale_migration']={'from_rad':original_action_scale,'to_rad':settings.action_angle_rad}
+                atomic_json(run/'mjx_run.json',meta)
+            if not args.resume and args.teach_examples:
+                from teach_bootstrap import bootstrap
+                model,report=bootstrap(model,settings,curriculum,'movement',run,args.seed,lambda:stop[0] or (run/'STOP').exists())
+                model.set_env(env,force_reset=True);meta['demonstration_report']=report
                 atomic_json(run/'mjx_run.json',meta)
             # Loading preserves the policy and optimizer; rollout buffers are rebuilt for the combined world count.
             start_steps[0]=model.num_timesteps

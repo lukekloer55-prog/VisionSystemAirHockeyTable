@@ -60,6 +60,7 @@ def main():
     p.add_argument('--steps-per-round',type=int,default=8192);p.add_argument('--match-rallies',type=int,default=8)
     p.add_argument('--rounds',type=int,default=0);p.add_argument('--device',choices=['cpu','gpu'],default='gpu');p.add_argument('--seed',type=int,default=1)
     p.add_argument('--servo-profile',choices=['saved','nameplate'],default='saved',help='New stage only: nameplate ratings and faster simulated controller')
+    p.add_argument('--teach-examples',action=argparse.BooleanOptionalAction,default=True,help='New runs: try verified successful demonstrations before PPO')
     args=p.parse_args()
     if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if not 2<=args.candidates<=8 or args.steps_per_round<1 or args.match_rallies<2 or args.match_rallies%2 or args.rounds<0:p.error('2..8 candidates, positive steps, even rallies >=2, rounds >=0')
@@ -128,6 +129,10 @@ def main():
                 heartbeat(run)
             publish()
             settings=Settings(**state['settings']);curr=Curriculum(**state['curriculum'])
+            if not args.resume and args.teach_examples:
+                from teach_bootstrap import bootstrap
+                models['champion'],report=bootstrap(models['champion'],settings,curr,'game',run,state['seed'],stop)
+                models['history_000000']=models['champion'];state['demonstration_report']=report;publish()
             gpu=MJXMovement(state['num_envs'],args.device,state['seed'],settings,mode='game',curriculum=curr);env=gpu
             for e in gpu.envs:e.set_curriculum(curr)
             if state['cpu_envs']:env=HybridMovement(gpu,state['cpu_envs'],settings,curr,state['seed'])

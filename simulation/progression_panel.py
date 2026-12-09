@@ -25,9 +25,20 @@ def action(c,kind,data):
         if kind in ('stop','save'):
             if not (run/'progression.json').exists():raise ValueError('Progression run not found')
             (run/('STOP' if kind=='stop' else 'SAVE')).touch()
-            if (run.with_name(run.name+'-selfplay')/'CURRENT.json').exists():
-                (run.with_name(run.name+'-selfplay')/('STOP' if kind=='stop' else 'SAVE')).touch()
+            child=c.path(read(run/'progression_status.json',{}).get('selfplay_run',run.name+'-selfplay'))
+            if (child/'CURRENT.json').exists():
+                (child/('STOP' if kind=='stop' else 'SAVE')).touch()
             return {'message':'Stop/save requested. Wait for the trainer to finish saving.'}
+        if kind=='example':
+            files=sorted(p for p in (run/'demonstrations').glob('*.npz') if not p.is_symlink())
+            if not files:raise ValueError('No verified successful demonstration has been saved yet')
+            status=read(run/'progression_status.json',{})
+            preferred=Path((status.get('demonstration_report') or {}).get('archive') or '').name
+            path=next((p for p in files if p.name==preferred),max(files,key=lambda p:p.stat().st_mtime))
+            process=subprocess.Popen([sys.executable,str(c.code/'replay_skill_example.py'),'--archive',str(path)],cwd=c.code,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+            c.viewers.append(process)
+            return {'message':'Opening a recorded successful demonstration. This is the teacher example, not the current learned policy.'}
         if kind=='replay':
             if not (run/'CURRENT.json').exists():raise ValueError('Wait for the first checkpoint')
             # Freeze the selected stage for this viewer; its MuJoCo model cannot change shape mid-run.

@@ -4,6 +4,10 @@ import math
 from skills_env import Curriculum
 
 VERSION = 1
+class StopRequested(Exception):
+    """Shared cancellation type for imported and command-line coordinators."""
+    pass
+
 STAGES = [
     ('nearby', 'Nearby movement and settling', 'movement', {'movement_stage': 1}, .90),
     ('wider', 'Wider reachable movement', 'movement', {'movement_stage': 2}, .85),
@@ -12,18 +16,20 @@ STAGES = [
     ('defense_slow', 'Defend slow incoming pucks', 'game', {'game_drill': 1, 'drill_speed_m_s': .6}, .80),
     ('defense_fast', 'Defend varied incoming pucks', 'game', {'game_drill': 1, 'drill_speed_m_s': 1.5}, .80),
     ('contact', 'Controlled contact: stationary puck', 'game', {'game_drill': 4, 'attack_stationary_fraction': 1.}, .80),
-    ('contact_moving', 'Controlled contact: moving puck', 'game', {'game_drill': 4, 'attack_stationary_fraction': 0.}, .75),
+    ('contact_moving', 'Controlled contact: moving puck', 'game', {'game_drill': 4, 'attack_stationary_fraction': 0., 'drill_min_speed_m_s':.1,'drill_speed_m_s':.3}, .75),
     ('straight', 'Straight shots: stationary puck', 'game', {'game_drill': 2, 'attack_stationary_fraction': 1.}, .70),
-    ('straight_moving', 'Straight shots: moving puck', 'game', {'game_drill': 2, 'attack_stationary_fraction': 0.}, .70),
+    ('straight_moving', 'Straight shots: moving puck', 'game', {'game_drill': 2, 'attack_stationary_fraction': 0.,'drill_min_speed_m_s':.1,'drill_speed_m_s':.3}, .70),
     ('bank', 'Bank shots: stationary puck', 'game', {'game_drill': 3, 'attack_stationary_fraction': 1.}, .70),
-    ('bank_moving', 'Bank shots: moving puck', 'game', {'game_drill': 3, 'attack_stationary_fraction': 0.}, .70),
+    ('bank_moving', 'Bank shots: moving puck', 'game', {'game_drill': 3, 'attack_stationary_fraction': 0.,'drill_min_speed_m_s':.1,'drill_speed_m_s':.3}, .70),
+    ('control_return', 'Stop an incoming puck and return it', 'game', {'game_drill':5,'drill_min_speed_m_s':.2,'drill_speed_m_s':.6}, .75),
 ]
 # Only shaping weights may adapt. Goal definitions, physics and gates are immutable.
 ADAPT = {'braking_cost': (.5, 8.), 'tactical_progress_weight': (1., 8.),
          'pursuit_cost': (.1, 2.), 'shot_alignment_reward': (.5, 4.), 'defense_cost': (.5, 8.)}
 DEFAULTS = dict(backend='gpu', worlds=256, cpu_worlds=0, block_steps=262144,
                 eval_episodes=32, confirmations=3, max_stage_blocks=40,
-                plateau_blocks=12, seed=42, auto_rewards=True, continuous=True, movement_demonstrations=True)
+                plateau_blocks=12, seed=42, auto_rewards=True, continuous=True, movement_demonstrations=True,
+                adaptive_speed=True,max_paddle_speed=1.5,max_paddle_acceleration=4.)
 
 def validate_config(value):
     if not isinstance(value, dict) or set(value)-set(DEFAULTS):raise ValueError('Unknown progression setting')
@@ -36,16 +42,29 @@ def validate_config(value):
     if type(c['auto_rewards']) is not bool:raise ValueError('auto_rewards must be boolean')
     if type(c['continuous']) is not bool:raise ValueError('continuous must be boolean')
     if type(c['movement_demonstrations']) is not bool:raise ValueError('movement_demonstrations must be boolean')
+    if type(c['adaptive_speed']) is not bool:raise ValueError('adaptive_speed must be boolean')
+    for key,lo,hi in [('max_paddle_speed',.65,3.),('max_paddle_acceleration',1.5,10.)]:
+        if type(c[key]) not in (float,int) or not math.isfinite(c[key]) or not lo<=c[key]<=hi:raise ValueError(f'{key} must be in {lo}..{hi}')
     if c['backend']=='cpu' and (c['worlds']>32 or c['cpu_worlds']):raise ValueError('CPU mode supports 1..32 worlds and no extra GPU workers')
     if c['plateau_blocks']>c['max_stage_blocks']:raise ValueError('Plateau budget must not exceed stage budget')
     if c['block_steps']%(128*(c['worlds']+c['cpu_worlds'])):raise ValueError('Block steps must be a multiple of 128 times total worlds')
     return c
 
-def curriculum(stage, weights=None):
+def curriculum(stage, weights=None, speed_level=0, config=None):
     # Fixed physical task difficulty; shaping weights cannot make tests easier.
     c=replace(Curriculum(), target_hold_seconds=.30, paddle_speed_limit_m_s=.65,
               paddle_accel_limit_m_s2=1.5, shot_speed_m_s=1., approach_speed_m_s=.65,
               **STAGES[stage][3])
+    if type(speed_level) is not int or not 0<=speed_level<=2:raise ValueError('Speed level must be 0..2')
+    cfg=DEFAULTS | (config or {})
+    fraction=speed_level/2
+    c=replace(c,paddle_speed_limit_m_s=.65+fraction*(cfg['max_paddle_speed']-.65),
+              paddle_accel_limit_m_s2=1.5+fraction*(cfg['max_paddle_acceleration']-1.5),
+              approach_speed_m_s=.65+fraction*(cfg['max_paddle_speed']-.65))
+    if c.game_drill in (2,3,4) and c.attack_stationary_fraction==0:
+        c=replace(c,drill_speed_m_s=.3+fraction*.7)
+    # Reward trials cannot silently change task difficulty or limits.
+    if set(weights or {})-set(ADAPT):raise ValueError('Only approved shaping weights may adapt')
     return replace(c, **(weights or {})).validate()
 
 def gates(stage, result, retention=False):

@@ -134,7 +134,7 @@ class Decisions(unittest.TestCase):
             run=Path(temp)/'new';calls=[]
             def evaluation(*args,**kwargs):
                 calls.append(1);(run/'STOP').touch();return result(success=.2)
-            config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128})
+            config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128})
             with patch.object(runner,'evaluate',side_effect=evaluation),patch.object(runner,'fingerprint',return_value=runner.ROLLBACK_FIX_SOURCE):runner.run_training(run,config)
             state,folder=Store(run).load();self.assertEqual(state['total_steps'],128)
             self.assertEqual(state['progression']['phase'],'stopped');self.assertEqual(state['progression']['stage'],0)
@@ -148,7 +148,7 @@ class Decisions(unittest.TestCase):
         from train_skills import Store
         with tempfile.TemporaryDirectory() as temp:
             run=Path(temp)/'new';rates=[];successes=iter([.5,.25,.26,.55])
-            config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128,'auto_rewards':False})
+            config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128,'auto_rewards':False})
             def evaluation(policy,*args,**kw):
                 rates.append(policy.policy.optimizer.param_groups[0]['lr'])
                 if len(rates)==4:(run/'STOP').touch()
@@ -163,7 +163,7 @@ class Decisions(unittest.TestCase):
     def test_promotions_and_handoff(self):
         from train_skills import Store
         with tempfile.TemporaryDirectory() as temp:
-            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128,'confirmations':2})
+            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128,'confirmations':2})
             def evaluation(policy,settings,index,*args,**kw):return result(index)
             class Child:
                 returncode=0
@@ -178,7 +178,7 @@ class Decisions(unittest.TestCase):
     def test_regression_restores_checkpoint(self):
         from train_skills import Store
         with tempfile.TemporaryDirectory() as temp:
-            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128,'max_stage_blocks':4,'plateau_blocks':4})
+            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128,'max_stage_blocks':4,'plateau_blocks':4})
             calls=[0]
             def evaluate(*args,**kw):
                 calls[0]+=1
@@ -194,7 +194,7 @@ class Decisions(unittest.TestCase):
     def test_reward_trial_rollback_and_budget(self):
         from train_skills import Store
         with tempfile.TemporaryDirectory() as temp:
-            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128,'max_stage_blocks':4,'plateau_blocks':4})
+            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128,'max_stage_blocks':4,'plateau_blocks':4})
             count=[0]
             def evaluate(*args,**kw):
                 count[0]+=1
@@ -210,7 +210,7 @@ class Decisions(unittest.TestCase):
     def test_retention_requires_rehearsal(self):
         from train_skills import Store
         with tempfile.TemporaryDirectory() as temp:
-            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128,'confirmations':2})
+            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128,'confirmations':2})
             count=[0]
             def evaluate(policy,settings,stage,*args,**kw):
                 count[0]+=1
@@ -223,7 +223,7 @@ class Decisions(unittest.TestCase):
     def test_mechanical_failures_stop_without_promotion(self):
         from train_skills import Store
         with tempfile.TemporaryDirectory() as temp:
-            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'backend':'cpu','worlds':1,'block_steps':128})
+            run=Path(temp)/'new';config=rules.validate_config({'continuous':False,'movement_demonstrations':False,'adaptive_speed':False,'backend':'cpu','worlds':1,'block_steps':128})
             with patch.object(runner,'evaluate',return_value=result(success=0.)|{'failure_rate':.5}):runner.run_training(run,config)
             s,_=Store(run).load();self.assertEqual(s['progression']['phase'],'needs_attention')
             self.assertEqual(s['progression']['stage_blocks'],3);self.assertEqual(s['progression']['stage'],0)
@@ -254,3 +254,4 @@ class Decisions(unittest.TestCase):
             finally:dashboard.close()
 
 if __name__=='__main__':unittest.main()
+

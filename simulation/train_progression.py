@@ -9,12 +9,13 @@ import numpy as np
 from progression import STAGES,VERSION,validate_config,curriculum,gates,quality,regressed,proposal,rollback_decision,reduce_learning_rate,recovery_profile
 from skills_controls import atomic_json
 
-class StopRequested(Exception):pass
+from progression import StopRequested
 
 # Exact prior release only: physics, observations and evaluation contracts are unchanged.
 ROLLBACK_FIX_SOURCE='590160197ee5c46a0164e1c03d170522510d5e4c08df57bf797bbdc0e4507028'
 RECOVERY_V1_SOURCE='968bb6825b020aba270e375791d52bf779a25fd90801c396746d2b28482463be'
 AUDITED_SOURCE='e5f4cdbbc53e1204e29f8366211a404ef37bfeee11a5422ac8777867586b0ffc'
+TEACHING_SOURCE='304217f112178eec9462b624d80bd9daefb35b2f34da9713e9c9c3d493c83f6b'
 CONTINUOUS_SOURCE='b09dd0e4a0d3ee769d19434592534f573aa3ec5eb0d268f8289622e040a62f98'
 KNOWN_LF_SOURCES=('73c08457c6176523f58bedc9fe846d7a9d7b0b461e360d970aef12e226230914',
                   '60c02676afcadcc1e431c32db829cd95878ac4fb5907479bbc76859d419aa942',
@@ -31,7 +32,7 @@ def validate_resume(state, geometry, schema, code_hash, versions):
     if state['geometry']!=geometry or state['schema']!=schema or p['runtime']!=versions:
         raise ValueError('Runtime, geometry or observation schema changed; progression cannot resume safely.')
     if p['code_hash']==code_hash:return False
-    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,*KNOWN_LF_SOURCES):return True
+    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,*KNOWN_LF_SOURCES):return True
     raise ValueError('Unrecognized code change. Keep this run and restore its software or import into a new manual run.')
 
 def preserve_upgrade_snapshot(run,folder):
@@ -70,7 +71,7 @@ def fingerprint():
     names=['progression.py','train_progression.py','skills_env.py','airhockey_env.py','paddle_trajectory.py',
            'play_sequence.py','command_guard.py','servo_profile.py','tactics.py','plotclock_geometry.json',
            'mjx_movement.py','hybrid_movement.py','training_analysis.py','train_skills.py','train_gpu_league.py',
-           'parallel_training.py','policy_compat.py','model_source.py','transfer_profile.py','plotclock_demo.py','table_demo.py','movement_demonstrations.py']
+           'parallel_training.py','policy_compat.py','model_source.py','transfer_profile.py','plotclock_demo.py','table_demo.py','movement_demonstrations.py','skill_teacher.py','skill_demonstrations.py','teach_bootstrap.py']
     return hashlib.sha256(b''.join(Path(__file__).with_name(n).read_bytes().replace(b'\r\n',b'\n') for n in names)).hexdigest()
 
 def runtime():
@@ -82,7 +83,7 @@ def runtime():
     return result
 
 def make_env(stage, settings, weights, config, seed):
-    curr=curriculum(stage,weights);mode=STAGES[stage][2]
+    curr=curriculum(stage,weights,config.get('_speed_level',0),config);mode=STAGES[stage][2]
     if config['backend']=='gpu':
         from mjx_movement import MJXMovement
         env=MJXMovement(config['worlds'],'gpu',seed,settings,mode=mode,curriculum=curr)
@@ -104,24 +105,25 @@ def cpu_world(mode,settings,curr):
     from hybrid_movement import apply_proxy
     e=SkillsEnv(mode,settings,curr);apply_proxy(e);return e
 
-def update_shaping(env,stage,weights):
+def update_shaping(env,stage,weights,speed_level=0,config=None):
     """Reward-only changes do not change MJX physics or require another compilation."""
-    curr=curriculum(stage,weights)
+    curr=curriculum(stage,weights,speed_level,config)
     if curr.game_drill==4:
         previous=env.get_attr('curriculum')
         for i,old in enumerate(previous):
             env.env_method('set_curriculum',replace(curr,attack_angle_deg=old.attack_angle_deg),indices=[i])
     else:env.env_method('set_curriculum',curr)
 
-def evaluate(policy,settings,stage,episodes,seed,stop,progress=lambda **kw:None):
+def evaluate(policy,settings,stage,episodes,seed,stop,progress=lambda **kw:None,curriculum_override=None):
     """CPU reference physics, fixed rewards/difficulty, unseen seeds, no learning."""
-    env=cpu_world(STAGES[stage][2],settings,curriculum(stage))
+    test_curr=curriculum_override or curriculum(stage)
+    env=cpu_world(STAGES[stage][2],settings,test_curr)
     won=failed=steps=blocked=0;times=[];crossings=[];outcomes=Counter();measurements=[]
     timeout_reasons=Counter();closest_distances=[];final_distances=[]
     try:
         for n in range(episodes):
             if stop():raise StopRequested()
-            if env.curriculum.game_drill==4:env.set_curriculum(replace(curriculum(stage),attack_angle_deg=(-45,-22.5,0,22.5,45)[n%5]))
+            if env.curriculum.game_drill==4:env.set_curriculum(replace(test_curr,attack_angle_deg=(-45,-22.5,0,22.5,45)[n%5]))
             obs,_=env.reset(seed=seed+n);previous=None;cross=0;info={}
             closest=float('inf');entered=slow_inside=False
             # Defense may use a longer physical travel time than rally_seconds.
@@ -221,6 +223,10 @@ def run_training(run, config=None, respect_stop=False):
         if respect_stop and (run/'STOP').exists():return
         (run/'STOP').unlink(missing_ok=True)
         store=Store(run);models={};last_status=[0.]
+        def level(stage):return state['progression'].get('speed_levels',{}).get(str(stage),0)
+        def task_curr(stage,weights=None):return curriculum(stage,weights,level(stage),config)
+        def assess(policy,settings,stage,episodes,seed,stop,progress=lambda **kw:None):
+            return evaluate(policy,settings,stage,episodes,seed,stop,progress,curriculum_override=task_curr(stage))
         def publish(force=False,**extra):
             if not force and time.monotonic()-last_status[0]<2:return
             last_status[0]=time.monotonic();(run/'heartbeat').touch()
@@ -229,7 +235,7 @@ def run_training(run, config=None, respect_stop=False):
             import shutil
             if shutil.disk_usage(run).free<512*1024*1024:raise RuntimeError('Less than 512 MiB free; stopping to preserve checkpoints')
             active=state['progression'].get('trained_stage',0)
-            state['curriculum']=asdict(curriculum(active,state['progression']['weights']))
+            state['curriculum']=asdict(task_curr(active,state['progression']['weights']))
             state['mode']='movement' if STAGES[active][2]=='movement' else 'selfplay'
             store.save(state,models);remember(run.parent,run.name);publish(True)
         def event(kind,**data):
@@ -263,6 +269,8 @@ def run_training(run, config=None, respect_stop=False):
                 if validate_resume(state,geometry,SCHEMA,fingerprint(),runtime()):
                     backup=preserve_upgrade_snapshot(run,folder)
                     p['code_hash']=fingerprint()
+                    if p.get('stage',0)>=12 and (run.with_name(run.name+'-selfplay')/'CURRENT.json').exists():
+                        p['selfplay_suffix']='-selfplay-v2';p['previous_selfplay_run']=run.name+'-selfplay'
                     event('rollback_recovery_update',backup=backup.name)
                 models={f.stem:PPO.load(f,device='cpu') for f in folder.glob('*.zip')}
             else:
@@ -281,58 +289,74 @@ def run_training(run, config=None, respect_stop=False):
             p.setdefault('learning_rate',3e-4);p.setdefault('rollback_count',0);p.setdefault('regression_streak',0)
             p.setdefault('entropy_coefficient',0.);p.setdefault('recovery_cycle',0)
             p['continuous']=config['continuous']
+            p.setdefault('speed_levels',{});p.setdefault('demonstration_keys',[])
+            p['speed_target_m_s']=config['max_paddle_speed'];p['speed_target_accel_m_s2']=config['max_paddle_acceleration']
             # Explicit resume authorizes another bounded attempt, not weaker gates.
             if p['phase']=='needs_attention':p['stage_blocks']=0;p['stale_blocks']=0;p['mechanical_failures']=0
             while p['stage']<len(STAGES) and not stopping():
                 index=p['stage'];training_stage=p['rehearsal'] if p['rehearsal'] is not None else index
-                if p.get('measurement_version')!=2:
-                    p['phase']='evaluation';p['reason']='Rechecking saved best with tolerance-aware overshoot measurement';publish(True)
+                p['trained_stage']=training_stage
+                p['speed_level']=level(training_stage);p['planned_speed_m_s']=task_curr(training_stage).paddle_speed_limit_m_s
+                p['planned_acceleration_m_s2']=task_curr(training_stage).paddle_accel_limit_m_s2
+                if p.get('measurement_version')!=3:
+                    p['phase']='evaluation';p['reason']='Rechecking saved skills after demonstration and setup updates';publish(True)
                     if 'best' in models:
-                        p['best']=compact(evaluate(models['best'],settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
-                    p['measurement_version']=2;p['confirmations']=0;save()
-                if (config['continuous'] and config['movement_demonstrations'] and index==0
-                        and p.get('demonstration_cycle',-1)!=p['recovery_cycle']):
-                    from movement_demonstrations import clone_policy,fit_movement
-                    p['phase']='demonstrations';p['reason']='Learning approach and hold from simulated examples, then correcting learner mistakes';save()
-                    teacher_env=cpu_world('movement',settings,curriculum(0))
-                    # The saved champion and fallback stay untouched throughout the trial.
-                    candidate=clone_policy(models.get('best',models['champion']))
-                    demo_seed=config['seed']+100000+p['recovery_cycle']*10000
+                        p['best']=compact(assess(models['best'],settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
+                    p['measurement_version']=3;p['confirmations']=0;p['trial']=None;models.pop('rollback',None);save()
+                demo_key=f"{training_stage}:{level(training_stage)}:{p['recovery_cycle']}"
+                if config['movement_demonstrations'] and demo_key not in p['demonstration_keys']:
+                    from movement_demonstrations import clone_policy
+                    from skill_demonstrations import fit_skills,load_rehearsal
+                    p['phase']='demonstrations';p['reason']='Collecting successful examples and learner recoveries for '+STAGES[training_stage][1];save()
+                    teacher_env=cpu_world(STAGES[training_stage][2],settings,task_curr(training_stage))
+                    candidate=clone_policy(models['champion'])
+                    demo_seed=config['seed']+100000+training_stage*100000+level(training_stage)*30000+p['recovery_cycle']*1000
+                    baseline=compact(assess(candidate,settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
                     def score_demo(model):
-                        result=compact(evaluate(model,settings,0,32,6000000,stopping,lambda **kw:publish(**kw)))
+                        result=compact(assess(model,settings,training_stage,32,6000000+training_stage*10000,stopping,lambda **kw:publish(**kw)))
                         return quality(result),result
-                    def demo_status(**kw):
-                        p.update(kw);publish()
+                    def demo_status(**kw):p.update(kw);publish()
+                    archive=run/'demonstrations'/f'{STAGES[training_stage][0]}-speed-{level(training_stage)}.npz'
                     try:
-                        candidate,report=fit_movement(candidate,teacher_env,demo_seed,stopping,demo_status,score_demo)
+                        candidate,report=fit_skills(candidate,teacher_env,demo_seed,stopping,demo_status,score_demo,
+                            archive=archive,rehearsal=load_rehearsal(archive.parent,exclude=archive))
                     finally:teacher_env.close()
-                    measured=compact(evaluate(candidate,settings,0,config['eval_episodes'],8000000,stopping,lambda **kw:publish(**kw)))
-                    accepted=(measured['failure_rate']<=.02 and measured['guard_fraction']<=.25
-                              and (p['best'] is None or quality(measured)>quality(p['best'])+.005))
-                    p['demonstration_cycle']=p['recovery_cycle']
+                    measured=compact(assess(candidate,settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
+                    accepted=(report['samples']>0 and measured['failure_rate']<=.02 and measured['guard_fraction']<=.25
+                              and quality(measured)>quality(baseline)+.005)
+                    if accepted:
+                        for previous in range(index):
+                            retained=assess(candidate,settings,previous,config['eval_episodes'],8000000+previous*10000,stopping,lambda **kw:publish(**kw))
+                            if gates(previous,retained,retention=True):accepted=False;report['retention_failed']=previous;break
+                    p['demonstration_keys'].append(demo_key)
                     p['demonstration_experiences']=p.get('demonstration_experiences',0)+report['steps']
+                    p['demonstration_report']=report
                     event('demonstration_accepted' if accepted else 'demonstration_rejected',result=measured,report=report)
                     if accepted:
-                        models['champion']=candidate;models['best']=clone_policy(candidate);models.pop('rollback',None)
-                        p.update(best=measured,last=measured,best_weights={},weights={},trial=None,confirmations=0,
-                                 stale_blocks=0,regression_streak=0,learning_rate=3e-5,entropy_coefficient=0.)
+                        models['champion']=candidate;models.pop('rollback',None)
+                        if p['best'] is None or quality(measured)>quality(p['best']):
+                            models['best']=clone_policy(candidate);p.update(best=measured,best_weights={})
+                        p.update(last=measured,weights={},trial=None,confirmations=0,stale_blocks=0,
+                                 regression_streak=0,learning_rate=3e-5,entropy_coefficient=0.)
                         p['recovery_strategy']='demonstration-assisted refinement'
-                        p['reason']='Demonstration candidate improved held-out movement; continuing PPO and normal promotion checks'
-                    else:p['reason']='Demonstration candidate did not improve held-out movement; saved policy retained'
+                        p['reason']='Successful examples improved independent tests; continuing PPO and normal promotion checks'
+                    else:p['reason']='Examples did not improve independent tests; saved policy retained and PPO continues'
                     save()
                 p['trained_stage']=training_stage
                 p['block']+=1;p['stage_blocks']+=1;p['phase']='training';p['reason']='Collecting experience; promotion uses separate tests'
                 state['mode']='movement' if STAGES[training_stage][2]=='movement' else 'selfplay'
-                state['curriculum']=asdict(curriculum(training_stage,p['weights']))
-                policy=models['champion'];key=(training_stage,json.dumps(p['weights'],sort_keys=True))
+                state['curriculum']=asdict(task_curr(training_stage,p['weights']))
+                policy=models['champion'];key=(training_stage,json.dumps(p['weights'],sort_keys=True),level(training_stage))
+                p['speed_level']=level(training_stage);p['planned_speed_m_s']=task_curr(training_stage).paddle_speed_limit_m_s
+                p['planned_acceleration_m_s2']=task_curr(training_stage).paddle_accel_limit_m_s2
                 apply_learning_rate(policy,p['learning_rate'])
                 policy.ent_coef=p['entropy_coefficient']
                 if config['continuous']:policy.target_kl=.02
                 if env is None or env_key is None or env_key[0]!=training_stage:
                     if env is not None:env.close()
-                    env=None;env=make_env(training_stage,settings,p['weights'],config,config['seed']+p['block']*1000);env_key=key
+                    env=None;env=make_env(training_stage,settings,p['weights'],config|{'_speed_level':level(training_stage)},config['seed']+p['block']*1000);env_key=key
                 else:
-                    if env_key!=key:update_shaping(env,training_stage,p['weights']);env_key=key
+                    if env_key!=key:update_shaping(env,training_stage,p['weights'],level(training_stage),config);env_key=key
                     env.seed(config['seed']+p['block']*1000)
                 policy.set_env(env,force_reset=True);policy.set_random_seed(config['seed']+p['block']*1000)
                 base=state['total_steps'];start_steps=policy.num_timesteps;began=time.monotonic();measurements=deque(maxlen=500);last_save=[began]
@@ -353,7 +377,7 @@ def run_training(run, config=None, respect_stop=False):
                 record(run,{},force=True)
                 p['phase']='evaluation';save()
                 if stopping():raise StopRequested()
-                result=evaluate(policy,settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw))
+                result=assess(policy,settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw))
                 metric=compact(result);old=p['best'];p['last']=metric;p['rehearsal']=None
                 p['mechanical_failures']=p['mechanical_failures']+1 if metric['failure_rate']>.20 or metric['guard_fraction']>.5 else 0
                 # Trial changes are evaluated against the policy that preceded them.
@@ -391,7 +415,7 @@ def run_training(run, config=None, respect_stop=False):
                     retention=[]
                     if not reasons:
                         for previous in range(index):
-                            r=evaluate(policy,settings,previous,config['eval_episodes'],8000000+previous*10000,stopping,lambda **kw:publish(**kw))
+                            r=assess(policy,settings,previous,config['eval_episodes'],8000000+previous*10000,stopping,lambda **kw:publish(**kw))
                             why=gates(previous,r,retention=True);retention.append({'stage':previous,'result':compact(r),'reasons':why})
                             if why and p['rehearsal'] is None:p['rehearsal']=previous
                         if p['rehearsal'] is not None:reasons=['Earlier skill regressed; next block rehearses '+STAGES[p['rehearsal']][1]]
@@ -400,13 +424,22 @@ def run_training(run, config=None, respect_stop=False):
                     if p['confirmations']>=config['confirmations']:
                         # A fresh seed set is used once per promotion attempt, never for reward suggestions.
                         p['phase']='promotion_audit';publish(True)
-                        audit=evaluate(policy,settings,index,config['eval_episodes']*2,12000000+p['block']*10000,stopping,lambda **kw:publish(**kw))
+                        audit=assess(policy,settings,index,config['eval_episodes']*2,12000000+p['block']*10000,stopping,lambda **kw:publish(**kw))
                         reasons=gates(index,audit)
                         if not reasons:
-                            milestone=run/'milestones'/STAGES[index][0];milestone.mkdir(parents=True,exist_ok=True)
+                            suffix=f'-speed-{level(index)}' if config['adaptive_speed'] and level(index)<2 else ''
+                            milestone=run/'milestones'/(STAGES[index][0]+suffix);milestone.mkdir(parents=True,exist_ok=True)
                             from train_skills import Store as MilestoneStore
                             MilestoneStore(milestone).save(state,{'champion':policy})
-                            p['passed'].append({'stage':index,'result':metric,'audit':compact(audit),'steps':state['total_steps']})
+                            if config['adaptive_speed'] and level(index)<2:
+                                old_level=level(index);p['speed_levels'][str(index)]=old_level+1
+                                event('speed_increased',stage=index,from_level=old_level,to_level=old_level+1,audit=compact(audit))
+                                p.update(stage_blocks=0,confirmations=0,best=None,last=None,stale_blocks=0,rejected=[],trial=None,
+                                         regression_streak=0,learning_rate=3e-5,mechanical_failures=0)
+                                models.pop('best',None);models.pop('rollback',None)
+                                p['reason']='Skill passed independent tests; practising the next speed level before promotion'
+                                save();continue
+                            p['passed'].append({'stage':index,'speed_level':level(index),'result':metric,'audit':compact(audit),'steps':state['total_steps']})
                             event('promoted',stage=index,audit=compact(audit));p['stage']+=1;p['stage_blocks']=0;p['confirmations']=0
                             p['best']=None;p['stale_blocks']=0;p['rejected']=[];models.pop('best',None);p['last']=None
                             p['reason']='Skill passed repeated tests and a fresh-seed audit';save();continue
@@ -423,8 +456,8 @@ def run_training(run, config=None, respect_stop=False):
             if stopping():raise StopRequested()
             if env is not None:env.close();env=None
             p['phase']='selfplay';p['reason']='All solo gates passed. Continuing open-ended self-play; this is not a hardware-readiness certification.'
-            child=run.with_name(run.name+'-selfplay');p['selfplay_run']=child.name
-            atomic_json(run/'selfplay_curriculum.json',asdict(curriculum(len(STAGES)-1,p['weights'])) | {'game_drill':0})
+            child=run.with_name(run.name+p.get('selfplay_suffix','-selfplay'));p['selfplay_run']=child.name
+            atomic_json(run/'selfplay_curriculum.json',asdict(task_curr(len(STAGES)-1,p['weights'])) | {'game_drill':0})
             save()
             if child.exists() and not (child/'CURRENT.json').exists():raise ValueError('Incomplete self-play directory exists; inspect it before restarting')
             if (child/'STOP').exists():(child/'STOP').unlink()

@@ -22,12 +22,12 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             run=Path(temp)/'run';calls=[]
             def fit(candidate,*args,**kwargs):
-                return candidate,{'steps':123,'rounds':[]}
+                return candidate,{'steps':123,'samples':123,'rounds':[]}
             def evaluate(*a,**kw):
                 calls.append(1)
-                if len(calls)==2:(run/'STOP').touch()
-                return result(success=1.)
-            with patch('movement_demonstrations.fit_movement',side_effect=fit),patch.object(runner,'evaluate',side_effect=evaluate):
+                if len(calls)==3:(run/'STOP').touch()
+                return result(success=0. if len(calls)==1 else 1.)
+            with patch('skill_demonstrations.fit_skills',side_effect=fit),patch.object(runner,'evaluate',side_effect=evaluate):
                 runner.run_training(run,self.config())
             state,_=Store(run).load();p=state['progression']
             self.assertEqual(p['stage'],0);self.assertEqual(p['confirmations'],1)
@@ -43,7 +43,8 @@ class Tests(unittest.TestCase):
                 with torch.no_grad():
                     for p in candidate.policy.parameters():p.add_(10)
                 raise runner.StopRequested()
-            with patch('movement_demonstrations.fit_movement',side_effect=fit):runner.run_training(run,self.config())
+            with patch('skill_demonstrations.fit_skills',side_effect=fit),patch.object(runner,'evaluate',return_value=result(success=.2)):
+                runner.run_training(run,self.config())
             state,folder=Store(run).load();model=PPO.load(folder/'champion.zip',device='cpu')
             for expected,actual in zip(saved,model.policy.parameters()):self.assertTrue(torch.equal(expected,actual))
             self.assertEqual(state['progression']['phase'],'stopped')
@@ -55,7 +56,7 @@ class Tests(unittest.TestCase):
                 calls.append(1)
                 if len(calls)==2:(run/'STOP').touch()
                 return result(success=.9)|{'failure_rate':.1}
-            with patch('movement_demonstrations.fit_movement',side_effect=lambda p,*a,**k:(p,{'steps':12})),patch.object(runner,'evaluate',side_effect=evaluate):
+            with patch('skill_demonstrations.fit_skills',side_effect=lambda p,*a,**k:(p,{'steps':12,'samples':12})),patch.object(runner,'evaluate',side_effect=evaluate):
                 runner.run_training(run,self.config())
             state,_=Store(run).load()
             self.assertTrue(any(x['kind']=='demonstration_rejected' for x in state['progression']['history']))

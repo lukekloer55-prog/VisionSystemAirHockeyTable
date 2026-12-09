@@ -1,0 +1,149 @@
+{
+  "scope": "Simulation tests on Windows, native MuJoCo and CPU MJX. No CUDA or full-curriculum convergence claim.",
+  "tests": {
+    "automated_passed": 71,
+    "manual_coordinator_hooks": "CPU movement, MJX movement adapter, solo and league; bootstrap mocked in hook tests",
+    "mjx_cpu_smoke": "2 worlds x 8 steps each, final-speed movement and stop-return; finite observations/rewards"
+  },
+  "nearby_learning": {
+    "before": {
+      "successes": 0,
+      "episodes": 32
+    },
+    "after": {
+      "successes": 64,
+      "episodes": 64,
+      "arm_failures": 0,
+      "overshoot_p90": 2
+    }
+  },
+  "speed_learning": {
+    "intermediate": {
+      "successes": 56,
+      "episodes": 64,
+      "overshoot_p90": 6.7
+    },
+    "final": {
+      "successes": 64,
+      "episodes": 64,
+      "overshoot_p90": 6
+    },
+    "interpretation": "Higher-speed learned policies still fail the overshoot gate. Success does not authorize promotion."
+  },
+  "teacher_collection": {
+    "nearby": {
+      "teacher_successes": 16,
+      "rejected": {},
+      "supervised_samples": 1188,
+      "successful_replay": true
+    },
+    "wider": {
+      "teacher_successes": 16,
+      "rejected": {},
+      "supervised_samples": 1304,
+      "successful_replay": true
+    },
+    "approach": {
+      "teacher_successes": 16,
+      "rejected": {},
+      "supervised_samples": 1284,
+      "successful_replay": true
+    },
+    "moving_approach": {
+      "teacher_successes": 1,
+      "rejected": {
+        "timeout": 15
+      },
+      "supervised_samples": 149,
+      "successful_replay": true
+    },
+    "defense_slow": {
+      "teacher_successes": 12,
+      "rejected": {
+        "arm_failure": 4
+      },
+      "supervised_samples": 1888,
+      "successful_replay": true
+    },
+    "defense_fast": {
+      "teacher_successes": 8,
+      "rejected": {
+        "timeout": 2,
+        "goal": 4,
+        "arm_failure": 2
+      },
+      "supervised_samples": 1016,
+      "successful_replay": true
+    },
+    "contact": {
+      "teacher_successes": 5,
+      "rejected": {
+        "hit_complete": 11
+      },
+      "supervised_samples": 484,
+      "successful_replay": true
+    },
+    "contact_moving": {
+      "teacher_successes": 4,
+      "rejected": {
+        "hit_complete": 8,
+        "timeout": 2,
+        "arm_failure": 1,
+        "goal": 1
+      },
+      "supervised_samples": 802,
+      "successful_replay": true
+    },
+    "straight": {
+      "teacher_successes": 1,
+      "rejected": {
+        "timeout": 3,
+        "arm_failure": 8,
+        "goal": 4
+      },
+      "supervised_samples": 228,
+      "successful_replay": true
+    },
+    "straight_moving": {
+      "teacher_successes": 2,
+      "rejected": {
+        "timeout": 7,
+        "goal": 3,
+        "arm_failure": 4
+      },
+      "supervised_samples": 627,
+      "successful_replay": true
+    },
+    "bank": {
+      "teacher_successes": 2,
+      "rejected": {
+        "timeout": 5,
+        "arm_failure": 8,
+        "goal": 1
+      },
+      "supervised_samples": 521,
+      "successful_replay": true
+    },
+    "bank_moving": {
+      "teacher_successes": 2,
+      "rejected": {
+        "timeout": 5,
+        "arm_failure": 7,
+        "goal": 2
+      },
+      "supervised_samples": 712,
+      "successful_replay": true
+    },
+    "control_return": {
+      "teacher_successes": 4,
+      "rejected": {
+        "timeout": 9,
+        "goal": 1,
+        "arm_failure": 2
+      },
+      "supervised_samples": 1369,
+      "successful_replay": true
+    }
+  },
+  "interpretation": "Teacher successes are not learned-policy test successes. Each skill had 16 teacher attempts; first-round foundations include easier incoming pucks. Failures were excluded."
+}

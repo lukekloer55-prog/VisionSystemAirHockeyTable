@@ -29,7 +29,7 @@ MOVEMENT={
  'progress_weight':('Progress toward target / metre',0,50,.5),
 }
 GAME={
- 'game_drill':('Solo practice: 0 full play / 1 defense / 2 straight / 3 bank / 4 hit angle',0,4,1),
+ 'game_drill':('Solo practice: 0 full play / 1 defense / 2 straight / 3 bank / 4 hit angle / 5 stop and return',0,5,1),
  'drill_min_speed_m_s':('Minimum launch speed (m/s)',.1,5,.1),
  'attack_stationary_fraction':('Attacking pucks stationary fraction (0 all moving, 1 all stopped)',0,1,.05),
  'attack_angle_deg':('Hit drill direction: degrees from forward',-80,80,1),

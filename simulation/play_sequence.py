@@ -9,12 +9,12 @@ class PlaySequence:
     def enter(self,stage):
         if stage!=self.stage:self.transitions+=1
         self.strike_limit=.45;self.stage=stage;self.age=0.;self.stable=0.;self.hit=False;self.contact_age=None;self.locked=None
-    def update(self,p,v,pad,hit,dt,speed_limit,advice=None):
+    def update(self,p,v,pad,hit,dt,speed_limit,advice=None,pad_velocity=None):
         self.age+=dt;speed=float(np.linalg.norm(v));own=p[1]<-.03
         threat=own and v[1]<-.15 and speed>speed_limit
         if self.stage=='intercept':
             if hit:self.enter('control')
-            elif own and speed<.05:self.enter('setup')
+            elif own and speed<=speed_limit and not threat:self.enter('setup')
         elif self.stage=='control':
             self.stable=self.stable+dt if own and speed<=speed_limit else 0.
             if self.stable>=.12:self.enter('setup')
@@ -23,7 +23,8 @@ class PlaySequence:
             if threat or not own:self.enter('intercept')
             elif hit:self.enter('control')
             elif advice is not None:
-                ready=advice.valid and np.linalg.norm(pad-advice.target)<.06
+                ready=advice.valid and np.linalg.norm(pad-advice.target)<.015
+                if pad_velocity is not None:ready &= np.linalg.norm(pad_velocity-v)<.12
                 self.stable=self.stable+dt if ready else 0.
                 if self.stable>=.10:
                     frozen=deepcopy(advice);self.enter('strike');self.locked=frozen
@@ -45,4 +46,9 @@ class PlaySequence:
             a.target=np.clip(a.target,[-WIDTH/2+paddle_radius,-LENGTH/2+paddle_radius],[WIDTH/2-paddle_radius,-paddle_radius]);a.defending=False
         elif self.stage=='control':
             a.strike_velocity=np.zeros(2);a.defending=True
+        elif self.stage=='setup':
+            # Leave room to accelerate through contact, instead of clipping the
+            # puck while crossing diagonally into the setup position.
+            offset=a.target-a.contact
+            if np.linalg.norm(offset)>1e-6:a.target=a.target+.06*offset/np.linalg.norm(offset)
         return a

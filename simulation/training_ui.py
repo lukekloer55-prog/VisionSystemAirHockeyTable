@@ -182,6 +182,8 @@ class TrainingController:
       if p.is_file():z.write(p,name+'/'+folder.name+'/'+p.name)
      for filename in ['events.jsonl','events.previous.jsonl','run_details.json','league_game.json','progression.json','progression_status.json']:
       if (path/filename).exists():z.write(path/filename,name+'/'+filename)
+     for p in (path/'demonstrations').glob('*.npz'):
+      if p.is_file() and not p.is_symlink():z.write(p,name+'/demonstrations/'+p.name)
     return buffer.getvalue()
    except FileNotFoundError:
     if attempt==2:raise

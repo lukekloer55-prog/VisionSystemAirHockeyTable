@@ -73,7 +73,7 @@ class Curriculum:
                 raise ValueError(f'{k} must be finite and nonnegative (timing/geometry must be positive)')
         if self.trajectory_enabled not in (0,1):raise ValueError('Trajectory guidance must be 0 or 1')
         if self.movement_stage not in (0,1,2,3,4):raise ValueError('Movement stage must be 0..4')
-        if self.game_drill not in (0,1,2,3,4):raise ValueError('Game drill must be 0..4')
+        if self.game_drill not in (0,1,2,3,4,5):raise ValueError('Game drill must be 0..5')
         if not 0<=self.attack_stationary_fraction<=1:raise ValueError('Stationary fraction must be 0..1')
         if not -80<=self.attack_angle_deg<=80:raise ValueError('Attack angle must be -80..80 degrees')
         if self.drill_min_speed_m_s>self.drill_speed_m_s:raise ValueError('Minimum launch speed exceeds maximum')
@@ -229,7 +229,9 @@ class SkillsEnv(gym.Env):
             a=cache[side];theta=math.radians(self.curriculum.attack_angle_deg)
             direction=np.array([math.sin(theta),math.cos(theta)])
             a.direction=direction;a.strike_velocity=direction*self.curriculum.shot_speed_m_s
-            a.target=a.contact-(RADIUS+self.settings.paddle_diameter_m/2)*direction
+            normal=self.curriculum.shot_speed_m_s*direction-v
+            normal/=max(np.linalg.norm(normal),1e-9)
+            a.target=a.contact-(RADIUS+self.settings.paddle_diameter_m/2)*normal
             a.path=[a.contact.copy(),a.contact+.5*direction];a.valid=True;a.kind=0
         if hasattr(self,'sequence'):cache[side]=self.sequence[side].shape(cache[side],self.settings.paddle_diameter_m/2)
         self._advice_cache=cache
@@ -329,7 +331,7 @@ class SkillsEnv(gym.Env):
             drill=self.curriculum.game_drill
             if self.solo:
                 launch_speed=self.np_random.uniform(self.curriculum.drill_min_speed_m_s,self.curriculum.drill_speed_m_s)
-                if drill==1:
+                if drill in (1,5):
                     # Sample a source and a goal-mouth intercept: every launch threatens the goal.
                     source=np.array([self.np_random.uniform(-WIDTH*.4,WIDTH*.4),self.np_random.uniform(.15,LENGTH*.4)])
                     aim=np.array([self.np_random.uniform(-.127+RADIUS,.127-RADIUS),-LENGTH/2-RADIUS])
@@ -350,6 +352,7 @@ class SkillsEnv(gym.Env):
         self.sequence=[PlaySequence(),PlaySequence()];self.analysis_settings=asdict(self.curriculum);self.episode_analysis={'steps':0,'contacts':0,'idle_steps':0,'setup_steps':0,'setup_idle_steps':0,'recovery_steps':0,'recovery_distance_sum':0.,'intercept_steps':0,'covered_intercept_steps':0,'near_target_steps':0,'near_target_fast_steps':0,'angle_count':0,'angle_error_sum':0.,'stage_counts':{},'reward_totals':{}}
         self.controlled_contacts=[False,False];self.intercept_budget=self.curriculum.intercept_reward_budget;self._prediction_cache={}
         self.drill_touched=False;self.drill_hit_paid=False;self.drill_bank=False;self.drill_initial_speed=float(np.linalg.norm(self.puck()[1]))
+        self.return_hold=0.;self.return_controlled=False;self.return_struck=False
         mujoco.mj_forward(self.model,self.data)
         if self.mode=='movement':
             self.target=self.sample_target();self.data.mocap_pos[0]=[*self.target,.025]
@@ -449,7 +452,11 @@ class SkillsEnv(gym.Env):
                 parts['settling']=self.curriculum.settling_reward*dt
             self.hold=self.hold+dt if dist<=self.curriculum.target_tolerance_m and np.linalg.norm(relative_speed)<=self.curriculum.target_speed_limit_m_s else 0.
             success=self.hold>=self.curriculum.target_hold_seconds
-            if success:parts['target']=self.curriculum.reach_reward;terminated=True;outcome='target_reached'
+            if success:
+                parts['target']=self.curriculum.reach_reward
+                # Speed earns extra credit only when arrival AND settling succeed.
+                parts['efficient_arrival']=.5*self.curriculum.reach_reward*max(0.,1-float(self.data.time)/self.curriculum.movement_seconds)
+                terminated=True;outcome='target_reached'
             duration=self.curriculum.movement_seconds
         else:
             p,v=self.puck();duration=max(self.curriculum.rally_seconds,2*LENGTH/max(self.drill_initial_speed,.1)) if self.solo and self.curriculum.game_drill==1 else self.curriculum.rally_seconds
@@ -470,7 +477,7 @@ class SkillsEnv(gym.Env):
             if self.last_hitter==0 and getattr(self,'wall_contact',False):self.bank_after_hit=True
             for side in range(1 if self.solo else 2):
                 pp,vv=self.puck(side);previous=self.advice(side)
-                self.sequence[side].update(pp,vv,self.paddle(side)[0],hits[side],dt,self.curriculum.control_speed_m_s,previous)
+                self.sequence[side].update(pp,vv,self.paddle(side)[0],hits[side],dt,self.curriculum.control_speed_m_s,previous,self.paddle(side)[1])
             self._advice_cache={}
             advice=self.advice()
             # Bounded placement reward on a reachable future puck path, never an
@@ -522,8 +529,20 @@ class SkillsEnv(gym.Env):
                     outcome='hit_complete';terminated=True;drill_success=shot_angle_error<=15 and shot_speed>=self.curriculum.shot_speed_m_s*.5
             if drill==1 and self.drill_touched and p[1]>RADIUS and v[1]>0:
                 parts['save']=self.curriculum.save_reward;outcome='defense_save';terminated=True;drill_success=True
+            if drill==5:
+                # A rebound is not puck control. Require a sustained slow puck on
+                # our half, then a separate contact that sends it back fast enough.
+                slow=self.drill_touched and p[1]<0 and np.linalg.norm(v)<=self.curriculum.target_speed_limit_m_s
+                self.return_hold=self.return_hold+dt if slow else 0.
+                was_controlled=self.return_controlled
+                if self.return_hold>=.12 and not self.return_controlled:
+                    self.return_controlled=True;parts['puck_control']=.5*self.curriculum.save_reward
+                if was_controlled and hits[0] and v[1]>0 and np.linalg.norm(v)>=self.curriculum.shot_speed_m_s*.5:
+                    self.return_struck=True
+                if self.return_struck and p[1]>RADIUS and v[1]>0 and np.linalg.norm(v)>=self.curriculum.shot_speed_m_s*.5:
+                    outcome='controlled_return';terminated=True;drill_success=True;parts['return']=self.curriculum.shot_quality_reward
             if outcome=='goal':
-                drill_success=winner==0 and self.drill_touched and (drill!=3 or self.drill_bank) and (drill!=2 or not self.drill_bank)
+                drill_success=drill in (1,2,3) and winner==0 and self.drill_touched and (drill!=3 or self.drill_bank) and (drill!=2 or not self.drill_bank)
                 if winner==0 and not drill_success:
                     parts['goal']=0.;parts.pop('bank_goal',None);outcome='wrong_shot_goal'
             # Solo reward never credits an absent opponent's failure.
