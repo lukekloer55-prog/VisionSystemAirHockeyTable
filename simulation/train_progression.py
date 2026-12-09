@@ -15,6 +15,7 @@ class StopRequested(Exception):pass
 ROLLBACK_FIX_SOURCE='590160197ee5c46a0164e1c03d170522510d5e4c08df57bf797bbdc0e4507028'
 RECOVERY_V1_SOURCE='968bb6825b020aba270e375791d52bf779a25fd90801c396746d2b28482463be'
 AUDITED_SOURCE='e5f4cdbbc53e1204e29f8366211a404ef37bfeee11a5422ac8777867586b0ffc'
+CONTINUOUS_SOURCE='b09dd0e4a0d3ee769d19434592534f573aa3ec5eb0d268f8289622e040a62f98'
 KNOWN_LF_SOURCES=('73c08457c6176523f58bedc9fe846d7a9d7b0b461e360d970aef12e226230914',
                   '60c02676afcadcc1e431c32db829cd95878ac4fb5907479bbc76859d419aa942',
                   '2de508c483b2be436cb6eacbc05d50ee97af1361f57cba53f12d752a558b2bf6')
@@ -30,7 +31,7 @@ def validate_resume(state, geometry, schema, code_hash, versions):
     if state['geometry']!=geometry or state['schema']!=schema or p['runtime']!=versions:
         raise ValueError('Runtime, geometry or observation schema changed; progression cannot resume safely.')
     if p['code_hash']==code_hash:return False
-    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,*KNOWN_LF_SOURCES):return True
+    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,*KNOWN_LF_SOURCES):return True
     raise ValueError('Unrecognized code change. Keep this run and restore its software or import into a new manual run.')
 
 def preserve_upgrade_snapshot(run,folder):
@@ -59,11 +60,17 @@ def movement_timeout_reason(entered,slow_inside):
     if not slow_inside:return 'reached_but_too_fast'
     return 'did_not_hold_position'
 
+def overshoot_update(previous,error,tolerance):
+    distance=float(np.linalg.norm(error))
+    if distance<=tolerance:return previous,0
+    crossed=previous is not None and distance<.15 and np.linalg.norm(previous)<.15 and np.dot(previous,error)<0
+    return error.copy(),int(crossed)
+
 def fingerprint():
     names=['progression.py','train_progression.py','skills_env.py','airhockey_env.py','paddle_trajectory.py',
            'play_sequence.py','command_guard.py','servo_profile.py','tactics.py','plotclock_geometry.json',
            'mjx_movement.py','hybrid_movement.py','training_analysis.py','train_skills.py','train_gpu_league.py',
-           'parallel_training.py','policy_compat.py','model_source.py','transfer_profile.py','plotclock_demo.py','table_demo.py']
+           'parallel_training.py','policy_compat.py','model_source.py','transfer_profile.py','plotclock_demo.py','table_demo.py','movement_demonstrations.py']
     return hashlib.sha256(b''.join(Path(__file__).with_name(n).read_bytes().replace(b'\r\n',b'\n') for n in names)).hexdigest()
 
 def runtime():
@@ -128,8 +135,9 @@ def evaluate(policy,settings,stage,episodes,seed,stop,progress=lambda **kw:None)
                     distance=float(np.linalg.norm(error));closest=min(closest,distance)
                     inside=distance<=env.curriculum.target_tolerance_m;entered|=inside
                     slow_inside|=inside and np.linalg.norm(env.paddle(0)[1]-env.approach_velocity)<=env.curriculum.target_speed_limit_m_s
-                    if previous is not None and np.linalg.norm(error)<.15 and np.linalg.norm(previous)<.15 and np.dot(previous,error)<0:cross+=1
-                    previous=error.copy()
+                    # A sign change within the accepted target disk is settling
+                    # jitter, not another overshoot. Retain the last outside error.
+                    previous,increment=overshoot_update(previous,error,env.curriculum.target_tolerance_m);cross+=increment
                 if term or trunc:break
             else:info={'outcome':'evaluation_limit','is_success':False}
             success=bool(info.get('is_success'));won+=success
@@ -277,6 +285,41 @@ def run_training(run, config=None, respect_stop=False):
             if p['phase']=='needs_attention':p['stage_blocks']=0;p['stale_blocks']=0;p['mechanical_failures']=0
             while p['stage']<len(STAGES) and not stopping():
                 index=p['stage'];training_stage=p['rehearsal'] if p['rehearsal'] is not None else index
+                if p.get('measurement_version')!=2:
+                    p['phase']='evaluation';p['reason']='Rechecking saved best with tolerance-aware overshoot measurement';publish(True)
+                    if 'best' in models:
+                        p['best']=compact(evaluate(models['best'],settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
+                    p['measurement_version']=2;p['confirmations']=0;save()
+                if (config['continuous'] and config['movement_demonstrations'] and index==0
+                        and p.get('demonstration_cycle',-1)!=p['recovery_cycle']):
+                    from movement_demonstrations import clone_policy,fit_movement
+                    p['phase']='demonstrations';p['reason']='Learning approach and hold from simulated examples, then correcting learner mistakes';save()
+                    teacher_env=cpu_world('movement',settings,curriculum(0))
+                    # The saved champion and fallback stay untouched throughout the trial.
+                    candidate=clone_policy(models.get('best',models['champion']))
+                    demo_seed=config['seed']+100000+p['recovery_cycle']*10000
+                    def score_demo(model):
+                        result=compact(evaluate(model,settings,0,32,6000000,stopping,lambda **kw:publish(**kw)))
+                        return quality(result),result
+                    def demo_status(**kw):
+                        p.update(kw);publish()
+                    try:
+                        candidate,report=fit_movement(candidate,teacher_env,demo_seed,stopping,demo_status,score_demo)
+                    finally:teacher_env.close()
+                    measured=compact(evaluate(candidate,settings,0,config['eval_episodes'],8000000,stopping,lambda **kw:publish(**kw)))
+                    accepted=(measured['failure_rate']<=.02 and measured['guard_fraction']<=.25
+                              and (p['best'] is None or quality(measured)>quality(p['best'])+.005))
+                    p['demonstration_cycle']=p['recovery_cycle']
+                    p['demonstration_experiences']=p.get('demonstration_experiences',0)+report['steps']
+                    event('demonstration_accepted' if accepted else 'demonstration_rejected',result=measured,report=report)
+                    if accepted:
+                        models['champion']=candidate;models['best']=clone_policy(candidate);models.pop('rollback',None)
+                        p.update(best=measured,last=measured,best_weights={},weights={},trial=None,confirmations=0,
+                                 stale_blocks=0,regression_streak=0,learning_rate=3e-5,entropy_coefficient=0.)
+                        p['recovery_strategy']='demonstration-assisted refinement'
+                        p['reason']='Demonstration candidate improved held-out movement; continuing PPO and normal promotion checks'
+                    else:p['reason']='Demonstration candidate did not improve held-out movement; saved policy retained'
+                    save()
                 p['trained_stage']=training_stage
                 p['block']+=1;p['stage_blocks']+=1;p['phase']='training';p['reason']='Collecting experience; promotion uses separate tests'
                 state['mode']='movement' if STAGES[training_stage][2]=='movement' else 'selfplay'

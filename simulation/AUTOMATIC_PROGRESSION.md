@@ -1,5 +1,8 @@
 # Automatic training progression
 
+Continuous runs now begin nearby movement with demonstration-assisted learning.
+See MOVEMENT_TEACHING.md for the algorithm, measured results and update instructions.
+
 Automatic progression now defaults to continuous operation. Existing policy weights, physics and rewards are retained on recognized upgrades. Ordinary manual training modes are unchanged. See HANDS_FREE_PROGRESSION.md for the updated operating procedure.
 It starts a fresh 36-input policy and trains nearby movement, wider movement,
 stationary-puck approach, moving-puck approach, slow defense, varied-speed defense,

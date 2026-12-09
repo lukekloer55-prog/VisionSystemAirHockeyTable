@@ -23,7 +23,7 @@ ADAPT = {'braking_cost': (.5, 8.), 'tactical_progress_weight': (1., 8.),
          'pursuit_cost': (.1, 2.), 'shot_alignment_reward': (.5, 4.), 'defense_cost': (.5, 8.)}
 DEFAULTS = dict(backend='gpu', worlds=256, cpu_worlds=0, block_steps=262144,
                 eval_episodes=32, confirmations=3, max_stage_blocks=40,
-                plateau_blocks=12, seed=42, auto_rewards=True, continuous=True)
+                plateau_blocks=12, seed=42, auto_rewards=True, continuous=True, movement_demonstrations=True)
 
 def validate_config(value):
     if not isinstance(value, dict) or set(value)-set(DEFAULTS):raise ValueError('Unknown progression setting')
@@ -35,6 +35,7 @@ def validate_config(value):
         if type(c[k]) is not int or not lo<=c[k]<=hi:raise ValueError(f'{k} must be an integer from {lo} to {hi}')
     if type(c['auto_rewards']) is not bool:raise ValueError('auto_rewards must be boolean')
     if type(c['continuous']) is not bool:raise ValueError('continuous must be boolean')
+    if type(c['movement_demonstrations']) is not bool:raise ValueError('movement_demonstrations must be boolean')
     if c['backend']=='cpu' and (c['worlds']>32 or c['cpu_worlds']):raise ValueError('CPU mode supports 1..32 worlds and no extra GPU workers')
     if c['plateau_blocks']>c['max_stage_blocks']:raise ValueError('Plateau budget must not exceed stage budget')
     if c['block_steps']%(128*(c['worlds']+c['cpu_worlds'])):raise ValueError('Block steps must be a multiple of 128 times total worlds')

@@ -23,7 +23,7 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             run=Path(temp)/'run';calls=[]
             config=rules.validate_config({'backend':'cpu','worlds':1,'block_steps':128,
-                 'max_stage_blocks':4,'plateau_blocks':4,'auto_rewards':False})
+                 'max_stage_blocks':4,'plateau_blocks':4,'auto_rewards':False,'movement_demonstrations':False})
             def evaluate(policy,*a,**kw):
                 calls.append(policy.lr_schedule(1.))
                 if len(calls)==6:(run/'STOP').touch()
@@ -40,7 +40,7 @@ class Tests(unittest.TestCase):
     def test_mechanical_recovery_and_resume_stop_latch(self):
         with tempfile.TemporaryDirectory() as temp:
             run=Path(temp)/'run';count=[0]
-            config=rules.validate_config({'backend':'cpu','worlds':1,'block_steps':128,'auto_rewards':False})
+            config=rules.validate_config({'backend':'cpu','worlds':1,'block_steps':128,'auto_rewards':False,'movement_demonstrations':False})
             def evaluate(*a,**kw):
                 count[0]+=1
                 if count[0]==4:(run/'STOP').touch()

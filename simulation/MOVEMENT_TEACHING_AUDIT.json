@@ -1,0 +1,225 @@
+{
+  "scope": "CPU learning and coordinator tests; MJX CPU backend compatibility only; no CUDA or full curriculum certification",
+  "learning": {
+    "fit_seconds": 66.57799999997951,
+    "demonstrations": {
+      "version": 1,
+      "steps": 12679,
+      "samples": 12679,
+      "rounds": [
+        {
+          "round": 1,
+          "samples": 3437,
+          "loss": 1.8341203258387395e-06,
+          "validation": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 6000000,
+            "success_rate": 0.84375,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.0,
+            "successful_time_fraction": 0.3047407407407292,
+            "outcomes": {
+              "target_reached": 27,
+              "timeout": 5
+            },
+            "timeout_reasons": {
+              "did_not_hold_position": 4,
+              "never_reached_target": 1
+            },
+            "mean_closest_distance_m": 0.0036874271027572767,
+            "mean_final_distance_m": 0.015699084144640232
+          }
+        },
+        {
+          "round": 2,
+          "samples": 7603,
+          "loss": 1.3994790606375318e-06,
+          "validation": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 6000000,
+            "success_rate": 0.875,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 3.0,
+            "successful_time_fraction": 0.3024285714285602,
+            "outcomes": {
+              "target_reached": 28,
+              "timeout": 4
+            },
+            "timeout_reasons": {
+              "did_not_hold_position": 4
+            },
+            "mean_closest_distance_m": 0.0017279404663430996,
+            "mean_final_distance_m": 0.008951811156867502
+          }
+        },
+        {
+          "round": 3,
+          "samples": 12679,
+          "loss": 6.027394192642532e-07,
+          "validation": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 6000000,
+            "success_rate": 1.0,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 3.0,
+            "successful_time_fraction": 0.3024999999999888,
+            "outcomes": {
+              "target_reached": 32
+            },
+            "timeout_reasons": {},
+            "mean_closest_distance_m": 0.001383833900860187,
+            "mean_final_distance_m": 0.004536335522654958
+          }
+        }
+      ]
+    },
+    "evaluations": [
+      {
+        "stage": 0,
+        "episodes": 64,
+        "seed": 8000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 3.0,
+        "successful_time_fraction": 0.3042499999999886,
+        "outcomes": {
+          "target_reached": 64
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.0012510027092014124,
+        "mean_final_distance_m": 0.005211698389812967
+      },
+      {
+        "stage": 0,
+        "episodes": 64,
+        "seed": 12000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 3.0,
+        "successful_time_fraction": 0.2967499999999894,
+        "outcomes": {
+          "target_reached": 64
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.0011021268528638034,
+        "mean_final_distance_m": 0.0040291208000779195
+      },
+      {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 13000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 1.0,
+        "successful_time_fraction": 0.2323749999999964,
+        "outcomes": {
+          "target_reached": 32
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.00377128462408894,
+        "mean_final_distance_m": 0.0062142199342918175
+      },
+      {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 13000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 0.0,
+        "successful_time_fraction": 0.2196249999999974,
+        "outcomes": {
+          "target_reached": 32
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.005684795325311801,
+        "mean_final_distance_m": 0.007558424042648023
+      },
+      {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 13000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 0.0,
+        "successful_time_fraction": 0.20499999999999874,
+        "outcomes": {
+          "target_reached": 32
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.0045568688061618425,
+        "mean_final_distance_m": 0.006503694824404016
+      }
+    ]
+  },
+  "coordinator": {
+    "stage": 1,
+    "passed": [
+      {
+        "stage": 0,
+        "result": {
+          "stage": 0,
+          "episodes": 32,
+          "seed": 8000000,
+          "success_rate": 1.0,
+          "failure_rate": 0.0,
+          "guard_fraction": 0.0,
+          "overshoot_p90": 0.0,
+          "successful_time_fraction": 0.23987499999999506,
+          "outcomes": {
+            "target_reached": 32
+          },
+          "timeout_reasons": {},
+          "mean_closest_distance_m": 0.005088699061091697,
+          "mean_final_distance_m": 0.005336054304792209
+        },
+        "audit": {
+          "stage": 0,
+          "episodes": 64,
+          "seed": 12030000,
+          "success_rate": 1.0,
+          "failure_rate": 0.0,
+          "guard_fraction": 0.0,
+          "overshoot_p90": 0.0,
+          "successful_time_fraction": 0.2261249999999967,
+          "outcomes": {
+            "target_reached": 64
+          },
+          "timeout_reasons": {},
+          "mean_closest_distance_m": 0.00517217562384167,
+          "mean_final_distance_m": 0.005534451051524966
+        },
+        "steps": 24576
+      }
+    ],
+    "ppo_steps": 24576
+  },
+  "mjx_cpu": {
+    "2": {
+      "outcome": "target_reached",
+      "success": true
+    },
+    "0": {
+      "outcome": "target_reached",
+      "success": true
+    },
+    "1": {
+      "outcome": "target_reached",
+      "success": true
+    },
+    "3": {
+      "outcome": "target_reached",
+      "success": true
+    }
+  }
+}

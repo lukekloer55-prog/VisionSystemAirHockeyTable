@@ -1,5 +1,9 @@
 # Continuous, hands-free simulation training
 
+The movement-teaching update adds simulated demonstrations before initial nearby
+movement PPO training. See MOVEMENT_TEACHING.md for its learning evidence, resume
+behaviour and separate teaching-step counts. Older continuous runs enable it by default.
+
 ## Start once, then monitor when convenient
 
 1. Stop and save the old trainer, then stop its web server. Install all files from
