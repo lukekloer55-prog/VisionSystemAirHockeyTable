@@ -16,6 +16,7 @@ ROLLBACK_FIX_SOURCE='590160197ee5c46a0164e1c03d170522510d5e4c08df57bf797bbdc0e45
 RECOVERY_V1_SOURCE='968bb6825b020aba270e375791d52bf779a25fd90801c396746d2b28482463be'
 AUDITED_SOURCE='e5f4cdbbc53e1204e29f8366211a404ef37bfeee11a5422ac8777867586b0ffc'
 TEACHING_SOURCE='304217f112178eec9462b624d80bd9daefb35b2f34da9713e9c9c3d493c83f6b'
+ALL_SKILL_SOURCE='6afc10d9ea9aea53c719c8efdaf2d8f241faa28a02a912d6456e74d13b717709'
 CONTINUOUS_SOURCE='b09dd0e4a0d3ee769d19434592534f573aa3ec5eb0d268f8289622e040a62f98'
 KNOWN_LF_SOURCES=('73c08457c6176523f58bedc9fe846d7a9d7b0b461e360d970aef12e226230914',
                   '60c02676afcadcc1e431c32db829cd95878ac4fb5907479bbc76859d419aa942',
@@ -32,7 +33,7 @@ def validate_resume(state, geometry, schema, code_hash, versions):
     if state['geometry']!=geometry or state['schema']!=schema or p['runtime']!=versions:
         raise ValueError('Runtime, geometry or observation schema changed; progression cannot resume safely.')
     if p['code_hash']==code_hash:return False
-    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,*KNOWN_LF_SOURCES):return True
+    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,ALL_SKILL_SOURCE,*KNOWN_LF_SOURCES):return True
     raise ValueError('Unrecognized code change. Keep this run and restore its software or import into a new manual run.')
 
 def preserve_upgrade_snapshot(run,folder):
@@ -298,11 +299,12 @@ def run_training(run, config=None, respect_stop=False):
                 p['trained_stage']=training_stage
                 p['speed_level']=level(training_stage);p['planned_speed_m_s']=task_curr(training_stage).paddle_speed_limit_m_s
                 p['planned_acceleration_m_s2']=task_curr(training_stage).paddle_accel_limit_m_s2
-                if p.get('measurement_version')!=3:
+                if p.get('measurement_version')!=4:
                     p['phase']='evaluation';p['reason']='Rechecking saved skills after demonstration and setup updates';publish(True)
                     if 'best' in models:
                         p['best']=compact(assess(models['best'],settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
-                    p['measurement_version']=3;p['confirmations']=0;p['trial']=None;models.pop('rollback',None);save()
+                    p['demonstration_keys']=[]
+                    p['measurement_version']=4;p['confirmations']=0;p['trial']=None;models.pop('rollback',None);save()
                 demo_key=f"{training_stage}:{level(training_stage)}:{p['recovery_cycle']}"
                 if config['movement_demonstrations'] and demo_key not in p['demonstration_keys']:
                     from movement_demonstrations import clone_policy

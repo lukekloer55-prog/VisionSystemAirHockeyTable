@@ -44,7 +44,7 @@ class SkillTeacher:
         e=self.env;dt=e.settings.control_dt
         if e.mode=='movement':
             tr=e.trajectories[0]
-            target=tr.at(tr.age+dt)[0] if tr.valid else e.target
+            target=tr.next_reference(dt)[0] if tr.valid else e.target
         else:
             p,v=e.puck();pad,padv=e.paddle(0);c=e.curriculum
             if e.drill_touched and v[1]>.15 and self.phase=='strike' and self.shot_time is None:self.shot_time=float(e.data.time)
@@ -63,7 +63,7 @@ class SkillTeacher:
                         travel_time=self.touch_age+.025+.15*(1-np.exp(-elapsed/.15))
                     target=start+incoming*.23*travel_time
                 else:
-                    tr=e.trajectories[0];target=tr.at(tr.age+dt)[0] if tr.valid else e.advice().target
+                    tr=e.trajectories[0];target=tr.next_reference(dt)[0] if tr.valid else e.advice().target
                 self.route=None;self.phase='setup'
             elif (p[1]>=0 and v[1]>0) or outgoing:
                 # A completed shot needs time to reach the goal. Keep the paddle
@@ -72,7 +72,7 @@ class SkillTeacher:
                 if self.phase!='waiting':self.lock=pad.copy();target=self.lock
                 self.phase='waiting';self.route=None
             elif c.game_drill==1 or p[1]>=0 or (v[1]<-.15 and np.linalg.norm(v)>c.control_speed_m_s):
-                tr=e.trajectories[0];target=tr.at(tr.age+dt)[0] if tr.valid else e.advice().target
+                tr=e.trajectories[0];target=tr.next_reference(dt)[0] if tr.valid else e.advice().target
                 self.route=None;self.phase='setup';self.shot_time=None
             else:
                 from tactics import plan
@@ -112,13 +112,16 @@ class SkillTeacher:
                         self.phase='strike';self.lock=p+.10*normal;self.route=None
                 if self.phase=='strike':destination=self.lock
                 if self.route is None:self.route=PaddleTrajectory()
+                # These are discrete obstacle-avoidance waypoints, not the
+                # environment's moving task endpoint. Complete each segment;
+                # shared training guidance still tracks its endpoint each step.
                 self.route.update(dt,pad,padv,destination,direction*c.paddle_speed_limit_m_s if self.phase=='strike' else np.zeros(2),
-                                  self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable)
+                                  self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable,continuous=False)
                 if self.route.valid:
                     if getattr(self,'limited_generation',None)!=(id(self.route),self.route.generation):
                         self.route.limit_joint_slew([motor_targets(q-[0,BASE_Y]) for q in self.route.points],e.settings.target_slew_rad_s)
                         self.limited_generation=(id(self.route),self.route.generation)
-                    target=self.route.at(self.route.age+dt)[0]
+                    target=self.route.next_reference(dt)[0]
                 else:target=pad
                 if self.phase=='setup' and np.linalg.norm(v)>.005 and np.linalg.norm(pad-behind)<.08 and self.reachable(behind):
                     target=behind+v*.06

@@ -248,7 +248,7 @@ class SkillsEnv(gym.Env):
             def reachable(q):
                 return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q))
             generation=getattr(self.trajectories[side],'generation',0)
-            self.trajectories[side].update(dt,p,v,destination,end_velocity,stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable,a.time if stage=='intercept' else 0.)
+            self.trajectories[side].update(dt,p,v,destination,end_velocity,stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable,a.time if stage=='intercept' else 0.,tracking=self.mode=='movement' and self.curriculum.movement_stage==4)
             trajectory=self.trajectories[side]
             if trajectory.valid and generation!=trajectory.generation:
                 joints=[motor_targets(q-[0,BASE_Y]) for q in trajectory.points]
@@ -270,7 +270,7 @@ class SkillsEnv(gym.Env):
         if self.mode=='movement' and self.curriculum.movement_stage>=3:self.update_approach_target()
         self._trajectory_goal=None
         if self.curriculum.trajectory_enabled and self.trajectories[0].valid:
-            self._trajectory_goal=self.trajectories[0].at(self.trajectories[0].age+self.settings.control_dt)
+            self._trajectory_goal=self.trajectories[0].next_reference(self.settings.control_dt)
         self._old_puck=self.puck()[0].copy()
         if self.mode=='game':
             self._old_advice=self.advice(0)
@@ -441,8 +441,12 @@ class SkillsEnv(gym.Env):
         parts['center_crossing']=-self.curriculum.center_crossing_cost*dt*center_overshoot[0]
         terminated=bool(invalid or any(failures));winner=None;outcome='running';success=False
         if self.mode=='movement':
+            # Progress compares against the fixed pre-step target, so puck
+            # drift cannot earn progress. Settling uses the current endpoint.
+            progress_dist=np.linalg.norm(pad-self.target)
+            if self.curriculum.movement_stage>=3:self.update_approach_target()
             dist=np.linalg.norm(pad-self.target)
-            parts['progress']=self.curriculum.progress_weight*(old_dist-dist)
+            parts['progress']=self.curriculum.progress_weight*(old_dist-progress_dist)
             # Penalize speed only near the destination, not useful fast travel.
             proximity=max(0.,1-float(dist)/.15)
             relative_speed=speed-self.approach_velocity
