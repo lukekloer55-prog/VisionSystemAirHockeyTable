@@ -107,29 +107,25 @@ class SkillTeacher:
                 behind=contact-(radius+.06)*normal
                 if self.phase=='waiting':self.phase='setup'
                 if self.phase=='setup':
-                    destination=self.waypoint(pad,behind,p,radius+.025)
+                    destination=behind
                     if np.linalg.norm(pad-behind)<.015 and np.linalg.norm(padv-v)<.15:
                         self.phase='strike';self.lock=p+.10*normal;self.route=None
                 if self.phase=='strike':destination=self.lock
                 if self.route is None:self.route=PaddleTrajectory()
-                # These are discrete obstacle-avoidance waypoints, not the
-                # environment's moving task endpoint. Complete each segment;
-                # shared training guidance still tracks its endpoint each step.
-                self.route.update(dt,pad,padv,destination,direction*c.paddle_speed_limit_m_s if self.phase=='strike' else np.zeros(2),
-                                  self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable,continuous=False)
-                from puck_avoidance import curve_clear,segment_clear,CLEARANCE_M
-                avoid_center=p+.05*v;avoid_radius=radius+CLEARANCE_M+.05*np.linalg.norm(v)
-                if self.phase=='setup' and self.route.valid and not curve_clear(self.route,avoid_center,avoid_radius):
-                    self.route.plan(pad,np.zeros(2),destination,np.zeros(2),self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable)
-                    if not curve_clear(self.route,avoid_center,avoid_radius):self.route.valid=False
+                if self.phase=='setup':
+                    from puck_avoidance import update_curve,CLEARANCE_M
+                    update_curve(self.route,dt,pad,padv,behind,v,self.phase,
+                                 c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable,
+                                 p+.05*v,radius+CLEARANCE_M+.05*np.linalg.norm(v))
+                else:
+                    self.route.update(dt,pad,padv,destination,direction*c.paddle_speed_limit_m_s,
+                                      self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable,continuous=False)
                 if self.route.valid:
                     if getattr(self,'limited_generation',None)!=(id(self.route),self.route.generation):
                         self.route.limit_joint_slew([motor_targets(q-[0,BASE_Y]) for q in self.route.points],e.settings.target_slew_rad_s)
                         self.limited_generation=(id(self.route),self.route.generation)
                     target=self.route.next_reference(dt)[0]
                 else:target=pad
-                if self.phase=='setup' and np.linalg.norm(v)>.005 and np.linalg.norm(pad-behind)<.08 and self.reachable(behind) and segment_clear(pad,behind+v*.06,avoid_center,avoid_radius):
-                    target=behind+v*.06
                 if self.phase=='strike' and self.route.age>self.route.duration+.3:
                     self.phase='setup';self.route=None
         try:angles=motor_targets(target-[0,BASE_Y])

@@ -5,6 +5,7 @@ class PaddleTrajectory:
     def __init__(self):
         self.valid=False;self.stage=None;self.age=0.;self.duration=0.;self.reason='not planned';self.points=[];self.deadline_missed=False
     def plan(self,start,velocity,end,end_velocity,stage,vmax,amax,reachable,deadline=0.):
+        self.smooth_clock=False
         self.tracking_velocity=np.zeros(2)
         start,velocity,end,end_velocity=map(lambda x:np.asarray(x,float),(start,velocity,end,end_velocity))
         self.generation=getattr(self,'generation',0)+1;self.stage=stage;self.age=0.;self.end=end.copy();self.valid=False;self.points=[]
@@ -29,8 +30,11 @@ class PaddleTrajectory:
         self.valid=True;self.reason='ready';self.deadline_missed=bool(deadline>0 and self.duration>deadline)
     def at(self,time=None):
         u=float(np.clip((self.age if time is None else time)/max(self.duration,1e-9),0,1));p=self.control
+        clock_derivative=1.
+        if getattr(self,'smooth_clock',False):clock_derivative=6*u*(1-u);u=u*u*(3-2*u)
         q=(1-u)**3*p[0]+3*(1-u)**2*u*p[1]+3*(1-u)*u*u*p[2]+u**3*p[3]
         v=(3*(1-u)**2*(p[1]-p[0])+6*(1-u)*u*(p[2]-p[1])+3*u*u*(p[3]-p[2]))/max(self.duration,1e-9)
+        v*=clock_derivative
         if (self.age if time is None else time)>self.duration:v=np.zeros(2)
         blend=u*u*(3-2*u) if getattr(self,'tracking_deform',False) else 1.
         v=v+blend*getattr(self,'tracking_velocity',np.zeros(2))

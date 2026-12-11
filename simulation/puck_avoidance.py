@@ -19,6 +19,7 @@ def curve_clear(trajectory,center,radius):
     squared=np.polynomial.polynomial.polyadd(*(np.polynomial.polynomial.polymul(coefficients[:,axis],coefficients[:,axis]) for axis in (0,1)))
     derivative=np.polynomial.polynomial.polyder(squared)
     lo=min(1.,trajectory.age/max(trajectory.duration,1e-9))
+    if getattr(trajectory,'smooth_clock',False):lo=lo*lo*(3-2*lo)
     roots=np.polynomial.polynomial.polyroots(derivative)
     samples=[lo,1.]+[float(r.real) for r in roots if abs(r.imag)<1e-7 and lo<r.real<1]
     minimum=min(float(np.polynomial.polynomial.polyval(u,squared)) for u in samples)
@@ -28,6 +29,62 @@ def curve_clear(trajectory,center,radius):
         points=[lo,1.]+[float(r.real) for r in extrema if abs(r.imag)<1e-7 and lo<r.real<1]
         return min(np.polynomial.polynomial.polyval(u,derivative) for u in points)>=-1e-9
     return minimum>=radius**2-1e-9
+
+def update_curve(t,dt,start,velocity,end,end_velocity,stage,vmax,amax,reachable,center,radius):
+    """One complete cubic to the final goal, with a persistent motion clock.
+
+    Recheck every control frame. Endpoint changes deform the remaining curve;
+    they do not restart at each polygon vertex or wait for a distance threshold.
+    """
+    from types import SimpleNamespace
+    start,velocity,end,end_velocity,center=map(lambda q:np.asarray(q,float),(start,velocity,end,end_velocity,center))
+    def samples(control,lo=0.):
+        u=np.linspace(lo,1.,49)[:,None]
+        return (1-u)**3*control[0]+3*(1-u)**2*u*control[1]+3*(1-u)*u*u*control[2]+u**3*control[3]
+    def feasible(control,lo=0.):
+        probe=SimpleNamespace(control=control,age=lo,duration=1.)
+        return curve_clear(probe,center,radius) and all(reachable(q) for q in samples(control,lo))
+    def bounds():
+        d1=max(np.linalg.norm(3*np.diff(t.control,axis=0),axis=1))
+        d2=max(np.linalg.norm(6*np.diff(t.control,n=2,axis=0),axis=1))
+        speed=max(.05,vmax-float(np.linalg.norm(end_velocity)))
+        acceleration=2.25*d2+6*d1;feedforward=2.25*float(np.linalg.norm(end_velocity))
+        accel_time=(feedforward+np.sqrt(feedforward**2+4*amax*acceleration))/(2*amax)
+        return max(.12,1.5*d1/speed,accel_time)
+    t.age+=dt
+    if t.valid and t.stage==stage and getattr(t,'smooth_clock',False):
+        old=t.control.copy();delta=end-t.end
+        t.control[2:]+=delta
+        u=min(1.,t.age/max(t.duration,1e-9));lo=u*u*(3-2*u)
+        # Check the remaining curve and the actual paddle's connection to it.
+        q=t.at(t.age+dt)[0]
+        if feasible(t.control,lo) and segment_clear(start,q,center,radius) and np.linalg.norm(start-q)<.08:
+            minimum=bounds();factor=max(1.,minimum/t.duration)
+            t.duration*=factor;t.age*=factor;t.end=end.copy()
+            t.tracking_velocity=end_velocity.copy();t.tracking_deform=True
+            t.points=list(samples(t.control));t.reason='continuous puck-clear curve'
+            return
+        t.control=old
+    chord=end-start;length=np.linalg.norm(chord)
+    normal=np.array([-chord[1],chord[0]])/max(length,1e-9)
+    preferred=getattr(t,'detour_side',1)
+    chosen=None
+    # Smooth full-route arches, including asymmetric bends near either end.
+    # Prefer the previous side to avoid left/right flicker as the puck moves.
+    for side in (preferred,-preferred):
+        for height in (0.,radius*.8,radius*1.2,radius*1.8,radius*2.6,radius*3.8,radius*5.5):
+            for skew in (1.,.5,2.):
+                control=np.array([start,start+chord/3+normal*side*height*skew,
+                                  start+2*chord/3+normal*side*height/skew,end])
+                if feasible(control):chosen=control;break
+            if chosen is not None:break
+        if chosen is not None:break
+    t.stage=stage;t.end=end.copy();t.age=0.;t.points=[];t.valid=chosen is not None
+    t.generation=getattr(t,'generation',0)+1;t.smooth_clock=True
+    t.tracking_velocity=end_velocity.copy();t.tracking_deform=True;t.deadline_missed=False
+    if chosen is None:t.reason='no complete puck-clear curve';return
+    t.control=chosen;t.detour_side=side;t.duration=bounds()
+    t.points=list(samples(chosen));t.reason='continuous puck-clear curve'
 
 class PuckRouter:
     def __init__(self):self.path=[];self.center=None;self.goal=None

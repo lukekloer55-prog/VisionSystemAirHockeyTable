@@ -47,7 +47,8 @@ class Tests(unittest.TestCase):
         mujoco.mj_forward(e.model,e.data);e.update_approach_target();e.trajectories[0].stage=None;e.update_trajectories(0)
         t=e.trajectories[0];self.assertTrue(t.valid)
         self.assertTrue(curve_clear(t,center,RADIUS+e.settings.paddle_diameter_m/2+.01))
-        self.assertGreater(abs(t.end[0]-e.target[0]),.01)
+        np.testing.assert_allclose(t.end,e.target)
+        self.assertGreater(max(abs(q[0]-pad[0]) for q in t.points),.01)
 
     def test_contact_stages_are_not_avoided(self):
         e=SkillsEnv('game',curriculum=Curriculum(game_drill=2));self.addCleanup(e.close);e.reset(seed=4)
