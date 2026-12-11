@@ -248,8 +248,31 @@ class SkillsEnv(gym.Env):
             def reachable(q):
                 return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q))
             generation=getattr(self.trajectories[side],'generation',0)
-            self.trajectories[side].update(dt,p,v,destination,end_velocity,stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable,a.time if stage=='intercept' else 0.,tracking=self.mode=='movement' and self.curriculum.movement_stage==4)
             trajectory=self.trajectories[side]
+            avoid=(self.mode=='movement' and self.curriculum.movement_stage>=3) or (self.mode=='game' and stage in ('setup','recover'))
+            goal=destination.copy()
+            if avoid:
+                from puck_avoidance import PuckRouter,curve_clear,segment_clear,CLEARANCE_M
+                if not hasattr(trajectory,'puck_router'):trajectory.puck_router=PuckRouter()
+                puck,puck_velocity=self.puck(side)
+                # Recheck every control step, including a short swept-puck
+                # envelope. This is a local prediction, not a collision guarantee.
+                center=puck+.05*puck_velocity
+                clearance=RADIUS+radius+CLEARANCE_M+.05*np.linalg.norm(puck_velocity)
+                waypoint=trajectory.puck_router.waypoint(p,goal,center,clearance,reachable)
+                if waypoint is None:
+                    trajectory.valid=False;trajectory.points=[];trajectory.reason='no puck-clear approach route';continue
+                if hasattr(trajectory,'route_waypoint') and np.linalg.norm(waypoint-trajectory.route_waypoint)>.02:
+                    trajectory.stage=None
+                trajectory.route_waypoint=waypoint.copy();destination=waypoint
+                if np.linalg.norm(destination-goal)>.001:end_velocity=np.zeros(2)
+            trajectory.update(dt,p,v,destination,end_velocity,stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable,a.time if stage=='intercept' else 0.,tracking=self.mode=='movement' and self.curriculum.movement_stage==4 and np.linalg.norm(destination-goal)<.001)
+            if avoid and trajectory.valid and (not curve_clear(trajectory,center,clearance) or not segment_clear(p,trajectory.next_reference(self.settings.control_dt)[0],center,clearance)):
+                # Endpoint clearance alone is insufficient: a cubic tangent can
+                # bow through the puck. Fall back to the checked straight leg.
+                trajectory.plan(p,np.zeros(2),destination,np.zeros(2),stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable)
+                if trajectory.valid and not curve_clear(trajectory,center,clearance):
+                    trajectory.valid=False;trajectory.points=[];trajectory.reason='puck blocks approach curve'
             if trajectory.valid and generation!=trajectory.generation:
                 joints=[motor_targets(q-[0,BASE_Y]) for q in trajectory.points]
                 trajectory.limit_joint_slew(joints,self.settings.target_slew_rad_s)
@@ -289,6 +312,8 @@ class SkillsEnv(gym.Env):
             extra[2:4]=self.target;extra[6:8]=self.target;extra[11]=float(self.arm_target_valid(self.target))
         trajectory=self.trajectory_state(side)
         if trajectory['valid']:extra[2:4]=trajectory['position'];extra[4:6]=trajectory['velocity'];extra[8]=trajectory['arrival_seconds']
+        elif 'puck' in trajectory.get('reason',''):
+            extra[2:4]=pad;extra[4:6]=0
         return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement'),*extra],np.float32)
 
     def sample_target(self):

@@ -52,9 +52,15 @@ def motor_targets(target):
             raise ValueError('Target outside the nonsingular linkage workspace.')
         cosine = (length1**2+distance**2-length2**2)/(2*length1*distance)
         offset = math.acos(float(np.clip(cosine,-1,1)))
-        # Pick the branch closest to the original servo angle.
-        candidates = [wrap(angle(delta)+sign*offset-home) for sign in (-1,1)]
-        joint_target = min(candidates,key=abs)
+        # Retain the assembled elbow orientation, not whichever motor angle is
+        # nearest home. The latter switches branches near the front corners.
+        # Switching elbow branches requires crossing a singular configuration.
+        upper=P[side+'_elbow']-P[side+'_base']
+        lower=P['tip']-P[side+'_elbow']
+        cross=upper[0]*lower[1]-upper[1]*lower[0]
+        if abs(cross)<1e-10:raise ValueError('Home linkage pose is singular; cannot select elbow branch.')
+        sign=-1 if cross>0 else 1
+        joint_target=wrap(angle(delta)+sign*offset-home)
         values.append(joint_target)
     return np.array(values)
 

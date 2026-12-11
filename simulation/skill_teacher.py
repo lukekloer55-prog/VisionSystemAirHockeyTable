@@ -44,7 +44,7 @@ class SkillTeacher:
         e=self.env;dt=e.settings.control_dt
         if e.mode=='movement':
             tr=e.trajectories[0]
-            target=tr.next_reference(dt)[0] if tr.valid else e.target
+            target=tr.next_reference(dt)[0] if tr.valid else e.paddle(0)[0] if e.curriculum.movement_stage>=3 else e.target
         else:
             p,v=e.puck();pad,padv=e.paddle(0);c=e.curriculum
             if e.drill_touched and v[1]>.15 and self.phase=='strike' and self.shot_time is None:self.shot_time=float(e.data.time)
@@ -117,13 +117,18 @@ class SkillTeacher:
                 # shared training guidance still tracks its endpoint each step.
                 self.route.update(dt,pad,padv,destination,direction*c.paddle_speed_limit_m_s if self.phase=='strike' else np.zeros(2),
                                   self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable,continuous=False)
+                from puck_avoidance import curve_clear,segment_clear,CLEARANCE_M
+                avoid_center=p+.05*v;avoid_radius=radius+CLEARANCE_M+.05*np.linalg.norm(v)
+                if self.phase=='setup' and self.route.valid and not curve_clear(self.route,avoid_center,avoid_radius):
+                    self.route.plan(pad,np.zeros(2),destination,np.zeros(2),self.phase,c.paddle_speed_limit_m_s,c.paddle_accel_limit_m_s2,self.reachable)
+                    if not curve_clear(self.route,avoid_center,avoid_radius):self.route.valid=False
                 if self.route.valid:
                     if getattr(self,'limited_generation',None)!=(id(self.route),self.route.generation):
                         self.route.limit_joint_slew([motor_targets(q-[0,BASE_Y]) for q in self.route.points],e.settings.target_slew_rad_s)
                         self.limited_generation=(id(self.route),self.route.generation)
                     target=self.route.next_reference(dt)[0]
                 else:target=pad
-                if self.phase=='setup' and np.linalg.norm(v)>.005 and np.linalg.norm(pad-behind)<.08 and self.reachable(behind):
+                if self.phase=='setup' and np.linalg.norm(v)>.005 and np.linalg.norm(pad-behind)<.08 and self.reachable(behind) and segment_clear(pad,behind+v*.06,avoid_center,avoid_radius):
                     target=behind+v*.06
                 if self.phase=='strike' and self.route.age>self.route.duration+.3:
                     self.phase='setup';self.route=None

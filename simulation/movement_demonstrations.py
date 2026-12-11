@@ -17,7 +17,7 @@ def clone_policy(policy):
 
 def teacher_action(env):
     trajectory=env.trajectories[0]
-    target=trajectory.next_reference(env.settings.control_dt)[0] if trajectory.valid else env.target
+    target=trajectory.next_reference(env.settings.control_dt)[0] if trajectory.valid else env.paddle(0)[0] if env.curriculum.movement_stage>=3 else env.target
     try:angles=motor_targets(target-[0,BASE_Y])
     except ValueError:return None
     if not np.isfinite(angles).all() or np.max(np.abs(angles))>env.settings.action_angle_rad:return None
