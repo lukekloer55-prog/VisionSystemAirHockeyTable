@@ -17,7 +17,7 @@ class SkillTeacher:
         if not (abs(q[0])<WIDTH/2-r and -LENGTH/2+r<q[1]<-r):return False
         try:a=motor_targets(q-[0,BASE_Y])
         except ValueError:return False
-        return bool(e.arm_target_valid(q) and np.max(np.abs(a))<=e.settings.action_angle_rad)
+        return bool(e.arm_target_valid(q,margin_deg=3. if self.phase=='setup' else 0.) and np.max(np.abs(a))<=e.settings.action_angle_rad)
 
     def waypoint(self,start,end,puck,radius):
         """Shortest collision-free polygon route around the puck, inside arm reach."""

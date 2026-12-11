@@ -38,4 +38,23 @@ class Tests(unittest.TestCase):
         update_curve(t,0,[-.3,0],[0,0],[.3,0],[0,0],'setup',.65,1.5,lambda p:abs(p[1])<.01,np.zeros(2),.1)
         self.assertFalse(t.valid);self.assertEqual(t.points,[])
 
+    def test_near_edge_reachable_targets_keep_complete_curves(self):
+        from skills_env import SkillsEnv,Curriculum
+        from table_demo import LENGTH,WIDTH,RADIUS
+        e=SkillsEnv('movement',curriculum=Curriculum(movement_stage=3));self.addCleanup(e.close)
+        e.settings.action_angle_rad=np.pi;e.reset(seed=42);r=e.settings.paddle_diameter_m/2
+        def reach(q):return abs(q[0])<WIDTH/2-r and -LENGTH/2+r<q[1]<-r and e.arm_target_valid(q,margin_deg=3.)
+        for side in (-1,1):
+            end=np.array([side*.18,-LENGTH/2+r+.01]);start=np.array([0.,end[1]+.22]);center=end+[0,RADIUS+r+.025]
+            self.assertTrue(reach(end));t=PaddleTrajectory()
+            update_curve(t,0,start,[0,0],end,[0,0],'movement',.65,1.5,reach,center,RADIUS+r+.01)
+            self.assertTrue(t.valid);np.testing.assert_allclose(t.points[-1],end)
+            self.assertTrue(curve_clear(t,center,RADIUS+r+.01))
+            self.assertTrue(all(reach(t.at(time)[0]) for time in np.linspace(0,t.duration,501)))
+
+    def test_endpoint_failure_is_reported_separately(self):
+        t=PaddleTrajectory()
+        update_curve(t,0,[-.3,0],[0,0],[.3,0],[0,0],'setup',.65,1.5,lambda p:p[0]<.2,np.zeros(2),.1)
+        self.assertFalse(t.valid);self.assertEqual(t.reason,'target outside arm/table workspace')
+
 if __name__=='__main__':unittest.main()

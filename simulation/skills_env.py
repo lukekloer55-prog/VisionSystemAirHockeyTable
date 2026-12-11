@@ -167,7 +167,7 @@ class SkillsEnv(gym.Env):
                         and abs(point[0])<WIDTH/2-r and -LENGTH/2+r<point[1]<-r)
         return self.arm_target_valid(point)
 
-    def arm_target_valid(self,point):
+    def arm_target_valid(self,point,margin_deg=0.):
         try:q=motor_targets(np.asarray(point)-[0,BASE_Y])
         except ValueError:return False
         if np.max(np.abs(q))>self.settings.action_angle_rad:return False
@@ -177,7 +177,7 @@ class SkillsEnv(gym.Env):
             elbows.append(P[side+'_base']+length*np.array([math.cos(home+q[i]),math.sin(home+q[i])])+[0,BASE_Y])
         a,b=[e-point for e in elbows]
         angle=math.degrees(math.acos(float(np.clip(a@b/np.linalg.norm(a)/np.linalg.norm(b),-1,1))))
-        return self.curriculum.min_tip_angle_deg<angle<175
+        return self.curriculum.min_tip_angle_deg+margin_deg<angle<175-margin_deg
 
     def _prefix(self,side):return '' if side==0 else 'opp_'
     def _q(self,side,velocity=False):
@@ -246,7 +246,7 @@ class SkillsEnv(gym.Env):
             end_velocity=a.strike_velocity if stage=='strike' else self.approach_velocity if self.mode=='movement' and self.curriculum.movement_stage==4 else np.zeros(2)
             radius=self.settings.paddle_diameter_m/2
             def reachable(q):
-                return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q))
+                return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q,margin_deg=3. if avoid else 0.))
             generation=getattr(self.trajectories[side],'generation',0)
             trajectory=self.trajectories[side]
             avoid=(self.mode=='movement' and self.curriculum.movement_stage>=3) or (self.mode=='game' and stage in ('setup','recover'))

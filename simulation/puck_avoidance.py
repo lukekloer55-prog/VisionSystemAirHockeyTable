@@ -51,6 +51,13 @@ def update_curve(t,dt,start,velocity,end,end_velocity,stage,vmax,amax,reachable,
         acceleration=2.25*d2+6*d1;feedforward=2.25*float(np.linalg.norm(end_velocity))
         accel_time=(feedforward+np.sqrt(feedforward**2+4*amax*acceleration))/(2*amax)
         return max(.12,1.5*d1/speed,accel_time)
+    # Distinguish an impossible endpoint from an incomplete curve search.
+    invalid_reason=None
+    if not reachable(end):invalid_reason='target outside arm/table workspace'
+    elif not reachable(start):invalid_reason='paddle outside planning workspace'
+    elif np.linalg.norm(end-center)<radius-1e-8:invalid_reason='target inside puck-clearance area'
+    if invalid_reason:
+        t.valid=False;t.points=[];t.stage=stage;t.end=end.copy();t.reason=invalid_reason;return
     t.age+=dt
     if t.valid and t.stage==stage and getattr(t,'smooth_clock',False):
         old=t.control.copy();delta=end-t.end
@@ -79,6 +86,18 @@ def update_curve(t,dt,start,velocity,end,end_velocity,stage,vmax,amax,reachable,
                 if feasible(control):chosen=control;break
             if chosen is not None:break
         if chosen is not None:break
+    if chosen is None:
+        # Near a rail or a guarded arm configuration, normal-offset arches
+        # may miss a narrow valid corridor. Use the complete polygon route
+        # only to seed cubic tangents; never execute its individual legs.
+        router=PuckRouter();router.waypoint(start,end,center,radius,reachable)
+        if len(router.path)>1:
+            first=router.path[0]-start;last=router.path[-2]-end
+            for a in (.5,1.,1.5,2.,3.,4.):
+                for b in (.5,1.,1.5,2.,3.,4.):
+                    control=np.array([start,start+a*first,end+b*last,end])
+                    if feasible(control):chosen=control;break
+                if chosen is not None:break
     t.stage=stage;t.end=end.copy();t.age=0.;t.points=[];t.valid=chosen is not None
     t.generation=getattr(t,'generation',0)+1;t.smooth_clock=True
     t.tracking_velocity=end_velocity.copy();t.tracking_deform=True;t.deadline_missed=False

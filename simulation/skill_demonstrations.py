@@ -13,7 +13,7 @@ import torch
 from movement_demonstrations import clone_policy
 from skill_teacher import SkillTeacher
 
-VERSION=5
+VERSION=6
 
 def successful(info,env,peak_outgoing,blocked,steps):
     if not info.get('is_success') or info.get('outcome') in ('arm_failure','invalid_physics','timeout'):return False
