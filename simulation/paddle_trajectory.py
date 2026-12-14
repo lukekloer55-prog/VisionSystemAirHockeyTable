@@ -102,6 +102,6 @@ class PaddleTrajectory:
         blend=u*u*(3-2*u) if getattr(self,'tracking_deform',False) else 1.
         return q+blend*getattr(self,'tracking_velocity',np.zeros(2))*dt,v
 
-    def snapshot(self):
+    def snapshot(self,include_points=True):
         if not self.valid:return {'valid':False,'reason':self.reason,'points':[]}
-        p,v=self.at();return {'valid':True,'points':[x.tolist() for x in self.points],'position':p.tolist(),'velocity':v.tolist(),'arrival_seconds':max(0,self.duration-self.age),'deadline_missed':self.deadline_missed}
+        p,v=self.at();return {'valid':True,'points':[x.tolist() for x in self.points] if include_points else [],'position':p.tolist(),'velocity':v.tolist(),'arrival_seconds':max(0,self.duration-self.age),'deadline_missed':self.deadline_missed}

@@ -1,0 +1,35 @@
+{
+  "note": "Same deterministic observation/reward hashes; elapsed times are illustrative CPU profiles under concurrent test load, not an isolated GPU benchmark.",
+  "comparisons": [
+    {
+      "stage": 0,
+      "identical": true,
+      "uncached_s": 0.9134197999956086,
+      "cached_s": 0.7423089999938384
+    },
+    {
+      "stage": 3,
+      "identical": true,
+      "uncached_s": 2.394765600009123,
+      "cached_s": 1.855958300002385
+    },
+    {
+      "stage": 4,
+      "identical": true,
+      "uncached_s": 1.6852488000004087,
+      "cached_s": 1.4960677000053693
+    },
+    {
+      "stage": 8,
+      "identical": true,
+      "uncached_s": 3.260274500004016,
+      "cached_s": 2.1752227999968454
+    },
+    {
+      "stage": 12,
+      "identical": true,
+      "uncached_s": 1.7012119000137318,
+      "cached_s": 1.4294071999902371
+    }
+  ]
+}

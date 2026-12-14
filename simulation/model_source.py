@@ -7,6 +7,11 @@ from airhockey_env import Settings
 from skills_env import SCHEMA, PREVIOUS_SCHEMA, LEGACY_SCHEMA, compatible_schema
 
 
+def uses_planar_proxy(state):
+    """Preserve the contact representation when transferring between CPU and MJX."""
+    return bool(state.get('planar_proxy') or state.get('source_backend') or state.get('backend')=='mjx-league-v1')
+
+
 def geometry_matches(meta, geometry_file=None):
     geometry_file = geometry_file or Path(__file__).with_name('plotclock_geometry.json')
     raw = geometry_file.read_bytes()
@@ -20,7 +25,7 @@ def geometry_matches(meta, geometry_file=None):
     }
 
 
-def load_source(run):
+def load_source(run,warn=True):
     run = Path(run)
     # League/self-play also publish mjx_run.json, but CURRENT selects the
     # transactionally committed champion and its full geometry metadata.
@@ -45,7 +50,7 @@ def load_source(run):
                      geometry=json.loads(geometry.read_text()), mode='movement',
                      settings=asdict(Settings(**meta.get('settings', {'action_angle_rad': .30})).validate()),
                      curriculum=meta.get('curriculum', {}), lineage=lineage,
-                     total_steps=0, source_backend=meta.get('backend', 'MJX'))
+                     total_steps=0, source_backend=meta.get('backend', 'MJX'),planar_proxy=True)
         if (run / 'progress.json').exists():
             state['total_steps'] = json.loads((run / 'progress.json').read_text()).get('total_steps', 0)
         model = run / 'latest.zip'
@@ -54,7 +59,7 @@ def load_source(run):
     if not geometry_matches(state):
         raise ValueError('Source arm/table geometry differs from this installation')
     state = dict(state)
-    if state.get('schema')!=SCHEMA:print('Older observation contract: weights can warm-start, but movement now observes the real puck; retraining is required.',flush=True)
+    if warn and state.get('schema')!=SCHEMA:print('Older observation contract: weights can warm-start, but movement now observes the real puck; retraining is required.',flush=True)
     state['settings'] = asdict(Settings(**state['settings']).validate())
     lineage = state.get('lineage') or []
     state['lineage'] = [lineage] if isinstance(lineage, dict) else lineage

@@ -1,5 +1,5 @@
 """Exercise combined GPU/CPU observations, updates, save/load and live samples."""
-import argparse,tempfile
+import argparse,tempfile,json
 from pathlib import Path
 import numpy as np
 from dataclasses import asdict
@@ -16,7 +16,10 @@ def main():
         obs=env.reset();assert obs.shape==(3,36)
         obs,r,d,infos=env.step(np.zeros((3,2)));assert obs.shape==(3,36) and len(infos)==3 and np.isfinite(r).all()
         assert not np.array_equal(obs[0,:2],obs[2,:2])
-        samples=env.cpu.env_method('live_state');assert len(samples)==1 and len(samples[0])==3
+        samples=env.cpu.env_method('live_state');assert len(samples)==1 and len(samples[0])==5
+        qpos,qvel,target,contacts,guidance=samples[0]
+        assert np.isfinite(qpos).all() and np.isfinite(qvel).all() and np.asarray(target).shape==(2,)
+        assert contacts==[False,False] and json.loads(guidance)[0]['stage']=='movement'
         env.set_curriculum(Curriculum(movement_seconds=.02,target_hold_seconds=.01))
         obs,r,d,infos=env.step(np.zeros((3,2)));assert d.all() and all('terminal_observation' in i for i in infos)
         with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:

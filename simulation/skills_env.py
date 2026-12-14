@@ -206,7 +206,9 @@ class SkillsEnv(gym.Env):
         if side not in cache:
             p,v=self.puck(side);pad,_=self.paddle(side)
             points,times=puck_path(p,v,max(1.5,self.curriculum.planning_horizon_s))
-            target,arrival=interception(points,times,pad,self.settings.paddle_diameter_m/2,self.curriculum.approach_speed_m_s,self.target_valid)
+            target,arrival=interception(points,times,pad,self.settings.paddle_diameter_m/2,
+                                        min(self.curriculum.approach_speed_m_s,self.curriculum.paddle_speed_limit_m_s),
+                                        lambda q:self.arm_target_valid(q,margin_deg=8.),self.curriculum.paddle_accel_limit_m_s2)
             cache[side]=(points,times,target,arrival)
         self._prediction_cache=cache
         return cache[side]
@@ -221,7 +223,7 @@ class SkillsEnv(gym.Env):
             cache[side]=plan(p,v,pad,-other,-ov,self.settings.paddle_diameter_m/2,
                 self.curriculum.shot_speed_m_s,self.curriculum.approach_speed_m_s,self.curriculum.planning_horizon_s,
                 defending=self.defending(side),shot_kinds=([0] if self.curriculum.game_drill==2 else [-1,1] if self.curriculum.game_drill==3 else None) if not (getattr(self,'unlimited_rally',False) or getattr(self,'evaluation',False)) else None)
-        if cache[side].defending:
+        if cache[side].defending and v[1]<-.02:
             points,times,target,arrival=self.prediction(side)
             if target is not None:
                 cache[side].target=target.copy();cache[side].contact=target.copy();cache[side].time=arrival;cache[side].valid=True
@@ -234,6 +236,12 @@ class SkillsEnv(gym.Env):
             a.target=a.contact-(RADIUS+self.settings.paddle_diameter_m/2)*normal
             a.path=[a.contact.copy(),a.contact+.5*direction];a.valid=True;a.kind=0
         if hasattr(self,'sequence'):cache[side]=self.sequence[side].shape(cache[side],self.settings.paddle_diameter_m/2)
+        a=cache[side]
+        if a.defending and not self.arm_target_valid(a.target,margin_deg=8.):
+            # Goal cover must not demand the near-straight bottom-centre pose.
+            for y in np.linspace(a.target[1],-.45,41):
+                q=np.array([a.target[0],y])
+                if self.arm_target_valid(q,margin_deg=8.):a.target=q;a.time=0.;break
         self._advice_cache=cache
         return cache[side]
 
@@ -246,7 +254,7 @@ class SkillsEnv(gym.Env):
             end_velocity=a.strike_velocity if stage=='strike' else self.approach_velocity if self.mode=='movement' and self.curriculum.movement_stage==4 else np.zeros(2)
             radius=self.settings.paddle_diameter_m/2
             def reachable(q):
-                return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q,margin_deg=3. if avoid else 0.))
+                return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q,margin_deg=8. if stage in ('intercept','control','recover') else 3.))
             generation=getattr(self.trajectories[side],'generation',0)
             trajectory=self.trajectories[side]
             avoid=(self.mode=='movement' and self.curriculum.movement_stage>=3) or (self.mode=='game' and stage in ('setup','recover'))
@@ -267,10 +275,10 @@ class SkillsEnv(gym.Env):
                 trajectory.deadline_missed=bool(stage=='intercept' and a.time>0 and trajectory.duration>a.time)
             if stage=='strike' and self.trajectories[side].valid:self.sequence[side].strike_limit=max(.45,self.trajectories[side].duration+.18)
 
-    def trajectory_state(self,side=0):
+    def trajectory_state(self,side=0,include_points=True):
         if not self.curriculum.trajectory_enabled:return {'valid':False,'points':[]}
         if self._sampled_trajectories is not None:return self._sampled_trajectories[side] if side<len(self._sampled_trajectories) else {'valid':False,'points':[],'reason':'older live sample has no trajectory'}
-        return self.trajectories[side].snapshot()
+        return self.trajectories[side].snapshot(include_points=include_points)
 
     def begin_step(self):
         # Freeze the previous target for progress credit: moving the target cannot
@@ -298,10 +306,10 @@ class SkillsEnv(gym.Env):
         if self.mode=='movement':
             extra[0:2]=[0,-LENGTH/2+self.settings.paddle_diameter_m/2+.08]
             extra[2:4]=self.target;extra[6:8]=self.target;extra[11]=float(self.arm_target_valid(self.target))
-        trajectory=self.trajectory_state(side)
+        trajectory=self.trajectory_state(side,include_points=False)
         if trajectory['valid']:extra[2:4]=trajectory['position'];extra[4:6]=trajectory['velocity'];extra[8]=trajectory['arrival_seconds']
-        elif 'puck' in trajectory.get('reason',''):
-            extra[2:4]=pad;extra[4:6]=0
+        elif self.curriculum.trajectory_enabled:
+            extra[2:4]=pad;extra[4:6]=0;extra[11]=0
         return np.asarray([*p,*v,*self._q(side),*self._q(side,True),*pad,*padv,*self.commands[side],*other,*otherv,max(0,1-self.data.time/duration),float(self.mode=='movement'),*extra],np.float32)
 
     def sample_target(self):
@@ -384,7 +392,7 @@ class SkillsEnv(gym.Env):
             mujoco.mj_forward(self.model,self.data)
         if self.mode=='game':
             for side in range(1 if self.solo else 2):
-                pp,vv=self.puck(side);self.sequence[side].update(pp,vv,self.paddle(side)[0],False,0.,self.curriculum.control_speed_m_s)
+                pp,vv=self.puck(side);self.sequence[side].update(pp,vv,self.paddle(side)[0],False,0.,self.curriculum.control_speed_m_s,defense_only=self.solo and self.curriculum.game_drill==1)
         self.update_trajectories(0.)
         return self.observation(),{}
 
@@ -392,7 +400,8 @@ class SkillsEnv(gym.Env):
         from command_guard import filter_command
         step=self.settings.target_slew_rad_s*self.settings.control_dt
         wanted=self.commands[side]+np.clip(np.clip(action,-1,1)*self.settings.action_angle_rad-self.commands[side],-step,step)
-        self.commands[side],blocked=filter_command(self.commands[side],wanted,self.paddle(side)[0],self.settings,self.curriculum.min_tip_angle_deg)
+        self.commands[side],blocked=filter_command(self.commands[side],wanted,self.paddle(side)[0],self.settings,self.curriculum.min_tip_angle_deg,
+                                                  max_tip_step=self.curriculum.paddle_speed_limit_m_s*self.settings.control_dt)
         self.guard_blocks[side]=blocked
 
     def update_approach_target(self):
@@ -494,13 +503,13 @@ class SkillsEnv(gym.Env):
             if self.last_hitter==0 and getattr(self,'wall_contact',False):self.bank_after_hit=True
             for side in range(1 if self.solo else 2):
                 pp,vv=self.puck(side);previous=self.advice(side)
-                self.sequence[side].update(pp,vv,self.paddle(side)[0],hits[side],dt,self.curriculum.control_speed_m_s,previous,self.paddle(side)[1])
+                self.sequence[side].update(pp,vv,self.paddle(side)[0],hits[side],dt,self.curriculum.control_speed_m_s,previous,self.paddle(side)[1],defense_only=self.solo and self.curriculum.game_drill==1)
             self._advice_cache={}
             advice=self.advice()
             # Bounded placement reward on a reachable future puck path, never an
             # infinite line or a stationary puck. Failure overrides credit below.
             _,_,intercept,arrival=self.prediction()
-            if intercept is not None:
+            if intercept is not None and v[1]<-.02:
                 distance_to_line=float(np.linalg.norm(pad-intercept))
                 credit=self.curriculum.intercept_reward*dt*max(0.,1-distance_to_line/.15)
                 credit=min(self.intercept_budget,credit)

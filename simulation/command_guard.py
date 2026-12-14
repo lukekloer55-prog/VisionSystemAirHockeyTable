@@ -19,19 +19,22 @@ def tip_for_commands(commands,reference,min_angle):
  if not min_angle<=angle<=175:return None
  return tip
 
-def filter_command(previous,desired,reference,settings,min_angle):
+def filter_command(previous,desired,reference,settings,min_angle,max_tip_step=None):
  radius=settings.paddle_diameter_m/2
- def path(end):
+ initial=tip_for_commands(previous,reference,min_angle)
+ def path(end,check_speed=True):
   ref=np.asarray(reference)
   for f in np.linspace(0,1,5):
    cmd=previous+f*(end-previous)
    if np.max(np.abs(cmd))>settings.action_angle_rad+1e-8:return False
    q=tip_for_commands(cmd,ref,min_angle)
    if q is None or abs(q[0])>WIDTH/2-radius or not -LENGTH/2+radius<=q[1]<=LENGTH/2-radius:return False
+   if check_speed and max_tip_step is not None and initial is not None and np.linalg.norm(q-initial)>max_tip_step+1e-9:return False
    if np.linalg.norm(q-ref)>.15:return False
    ref=q
   return True
- for fraction in (1.,.5,.25,.125):
+ unsafe=not path(desired,False) if max_tip_step is not None else None
+ for fraction in (1.,.5,.25,.125,.0625,.03125,.015625,.0078125,.00390625):
   candidate=previous+fraction*(desired-previous)
-  if path(candidate):return candidate,fraction<1
+  if path(candidate):return candidate,(fraction<1 if unsafe is None else unsafe)
  return previous.copy(),True

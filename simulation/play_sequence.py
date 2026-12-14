@@ -5,18 +5,39 @@ from table_demo import LENGTH, WIDTH
 
 class PlaySequence:
     def __init__(self):
-        self.stage='intercept';self.age=0.;self.stable=0.;self.locked=None;self.hit=False;self.contact_age=None;self.transitions=0
+        self.stage='intercept';self.age=0.;self.stable=0.;self.locked=None;self.hit=False;self.contact_age=None;self.transitions=0;self.control_contact=False
     def enter(self,stage):
         if stage!=self.stage:self.transitions+=1
         self.strike_limit=.45;self.stage=stage;self.age=0.;self.stable=0.;self.hit=False;self.contact_age=None;self.locked=None
-    def update(self,p,v,pad,hit,dt,speed_limit,advice=None,pad_velocity=None):
+    def update(self,p,v,pad,hit,dt,speed_limit,advice=None,pad_velocity=None,defense_only=False):
         self.age+=dt;speed=float(np.linalg.norm(v));own=p[1]<-.03
-        threat=own and v[1]<-.15 and speed>speed_limit
+        self.defense_only=defense_only
+        if not own:self.control_contact=False
+        elif hit:self.control_contact=True
+        # A slow incoming puck is still incoming. The attack-speed threshold
+        # must not turn an approaching puck into a setup/strike opportunity.
+        # A puck deliberately slowed by contact can still drift slightly toward
+        # our goal. Distinguish that controlled puck from an untouched incoming
+        # launch, and require the same stability interval before setting up.
+        controlled=self.control_contact and speed<=min(.12,speed_limit)
+        threat=own and v[1]<-.05 and not controlled
+        attack_ready=own and speed<=speed_limit and (v[1]>=-.02 or controlled)
+        if defense_only:
+            if hit:
+                self.enter('control');self.defense_hold=np.asarray(pad).copy()
+            elif self.stage=='control':
+                if self.age>=.25:self.enter('recover')
+            elif self.stage=='recover':
+                if v[1]<-.05:self.enter('intercept')
+            elif self.stage!='intercept':self.enter('intercept')
+            return
         if self.stage=='intercept':
             if hit:self.enter('control')
-            elif own and speed<=speed_limit and not threat:self.enter('setup')
+            else:
+                self.stable=self.stable+dt if attack_ready else 0.
+                if self.stable>=.15:self.enter('setup')
         elif self.stage=='control':
-            self.stable=self.stable+dt if own and speed<=speed_limit else 0.
+            self.stable=self.stable+dt if attack_ready else 0.
             if self.stable>=.12:self.enter('setup')
             elif not own or self.age>1.5:self.enter('recover')
         elif self.stage=='setup':
@@ -46,6 +67,8 @@ class PlaySequence:
             a.target=np.clip(a.target,[-WIDTH/2+paddle_radius,-LENGTH/2+paddle_radius],[WIDTH/2-paddle_radius,-paddle_radius]);a.defending=False
         elif self.stage=='control':
             a.strike_velocity=np.zeros(2);a.defending=True
+            if getattr(self,'defense_only',False):
+                a.target=self.defense_hold.copy();a.contact=a.target.copy();a.time=0.
         elif self.stage=='setup':
             # Leave room to accelerate through contact, instead of clipping the
             # puck while crossing diagonally into the setup position.

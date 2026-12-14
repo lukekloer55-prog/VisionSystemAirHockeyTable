@@ -56,8 +56,10 @@ class RewardPanel:
                 if not self.local_request():
                     return self.send(403,{'error':'Local requests only'})
                 if self.path=='/':
-                    html=Path(__file__).with_name('reward_panel.html').read_text()
+                    html=Path(__file__).with_name('reward_panel.html').read_text(encoding='utf-8')
                     return self.send(200,html.replace('__PANEL_TOKEN__',panel.token),'text/html; charset=utf-8')
+                if self.path=='/panel_requests.js':
+                    return self.send(200,Path(__file__).with_name('panel_requests.js').read_text(encoding='utf-8'),'text/javascript; charset=utf-8')
                 if self.path=='/api/state':
                     with panel.lock:
                         state={'active':panel.active.copy(),'pending':panel.pending,'controls':CONTROLS,

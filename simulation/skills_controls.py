@@ -83,6 +83,17 @@ def atomic_json(path,data):
  finally:
   if tmp.exists():tmp.unlink()
 
+def read_pending_values(path,mode):
+ """Malformed queued requests are quarantined, never retried on every resume."""
+ path=Path(path)
+ try:
+  change=json.loads(path.read_text())
+  return validate(mode,change['values'])
+ except (ValueError,KeyError,TypeError) as error:
+  os.replace(path,path.with_name('rejected_rewards.json'))
+  atomic_json(path.with_name('reward_update.json'),{'status':'rejected','message':str(error)})
+  return None
+
 def apply_pending(env,state,models,store):
  """Training-thread transaction. Self-play waits until BOTH candidates can use new weights."""
  if state['mode']=='league' and state['phase']!='league_start':return None
@@ -91,11 +102,13 @@ def apply_pending(env,state,models,store):
  if not processing.exists():
   if not pending.exists():return None
   os.replace(pending,processing)
- change=json.loads(processing.read_text())
- if state.get('reward_update',{}).get('revision')==change.get('revision'):
-  processing.unlink();return None
- previous=env.curriculum
+ previous=env.curriculum;change={};rejected=False
  try:
+  change=json.loads(processing.read_text())
+  if not isinstance(change,dict):raise ValueError('Reward request must be an object')
+  if not isinstance(change.get('revision'),str) or not change['revision']:raise ValueError('Reward request needs a revision')
+  if state.get('reward_update',{}).get('revision')==change['revision']:
+   processing.unlink();return None
   values=validate(state['mode'],change['values'])
   new=replace(previous,**values).validate()
   env.set_curriculum(new)
@@ -103,8 +116,10 @@ def apply_pending(env,state,models,store):
   state['reward_update']={'revision':change['revision'],'status':'applied','values':values,'steps':state['total_steps'],'round':state['round']}
  except (ValueError,KeyError,TypeError) as error:
   env.curriculum=previous
-  state['reward_update']={'revision':change.get('revision'),'status':'rejected','message':str(error)}
+  state['curriculum']=asdict(previous);rejected=True
+  state['reward_update']={'revision':change.get('revision') if isinstance(change,dict) else None,'status':'rejected','message':str(error)}
  folder=store.save(state,models)
  store.event({'event':'reward_update',**state['reward_update']})
- processing.unlink()
+ if rejected:os.replace(processing,store.path/'rejected_rewards.json')
+ else:processing.unlink()
  return folder

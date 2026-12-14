@@ -44,10 +44,15 @@ class Store:
             raise ValueError('Snapshot cleanup escaped run directory')
         shutil.rmtree(path)
     def load(self):
-        name=json.loads((self.path/'CURRENT.json').read_text())['snapshot']
-        if Path(name).name!=name:raise ValueError('Invalid snapshot name')
+        pointer=json.loads((self.path/'CURRENT.json').read_text())
+        if not isinstance(pointer,dict):raise ValueError('Checkpoint pointer must be an object')
+        name=pointer.get('snapshot')
+        if not isinstance(name,str) or not name or name in ('.','..') or Path(name).name!=name or '/' in name or '\\' in name:raise ValueError('Invalid snapshot name')
         folder=self.path/name
-        return json.loads((folder/'state.json').read_text()),folder
+        if folder.resolve().parent!=self.path.resolve():raise ValueError('Checkpoint folder escaped the run directory')
+        state=json.loads((folder/'state.json').read_text())
+        if not isinstance(state,dict):raise ValueError('Checkpoint state must be an object')
+        return state,folder
     def save(self,state,models):
         name='snapshot-'+str(time.time_ns())+'-'+uuid.uuid4().hex[:6]
         tmp=self.path/('.'+name);tmp.mkdir()
@@ -195,7 +200,9 @@ def main():
             state['num_envs']=args.num_envs
             mode='movement' if args.mode=='movement' else 'game'
             env=SkillsEnv(mode,settings,curr,'human' if args.render else None);envs.append(env)
-            state['planar_proxy']=state.get('planar_proxy',args.planar_proxy)
+            from model_source import uses_planar_proxy
+            inherited_proxy=uses_planar_proxy(initial_source) if not args.resume and (args.initial_run or args.initial_model) else False
+            state['planar_proxy']=state.get('planar_proxy',args.planar_proxy or inherited_proxy)
             if state['planar_proxy']:
                 from hybrid_movement import apply_proxy
                 apply_proxy(env)

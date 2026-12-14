@@ -4,6 +4,7 @@ Run: uv run python plotclock_demo.py
 Check: uv run python plotclock_demo.py --check
 """
 import argparse
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -34,6 +35,7 @@ def wrap(value):
     return math.atan2(math.sin(value), math.cos(value))
 
 
+@lru_cache(maxsize=2)
 def chain(side):
     """Recover both link lengths and initial angles from the CAD pivot centers."""
     base, elbow = P[side + '_base'], P[side + '_elbow']

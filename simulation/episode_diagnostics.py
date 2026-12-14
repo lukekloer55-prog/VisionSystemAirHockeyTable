@@ -33,6 +33,13 @@ def summary(run):
     for p in (Path(run)/'diagnostics').glob('*.json'):
         try:
             d=json.loads(p.read_text())
+            # A partial/copied/older diagnostics document must not break the
+            # dashboard or inject nonfinite rates into its JSON response.
+            if not isinstance(d,dict):continue
+            if any(isinstance(d.get(k),bool) or not isinstance(d.get(k),(int,float)) or not math.isfinite(d[k]) or d[k]<0 for k in ('updated','total')):continue
+            if not isinstance(d.get('counts'),dict) or any(not isinstance(k,str) or isinstance(v,bool) or not isinstance(v,int) or v<0 for k,v in d['counts'].items()):continue
+            if not isinstance(d.get('measurements',[]),list):continue
+            d['measurements']=[finite_data(v) for v in d.get('measurements',[]) if isinstance(v,dict)]
             records.append(d)
         except (OSError,ValueError,KeyError):continue
     newest=max((d['updated'] for d in records),default=0)

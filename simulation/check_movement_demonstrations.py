@@ -30,8 +30,11 @@ class Tests(unittest.TestCase):
             with patch('skill_demonstrations.fit_skills',side_effect=fit),patch.object(runner,'evaluate',side_effect=evaluate):
                 runner.run_training(run,self.config())
             state,_=Store(run).load();p=state['progression']
-            self.assertEqual(p['stage'],0);self.assertEqual(p['confirmations'],1)
-            self.assertEqual(p['demonstration_experiences'],123);self.assertEqual(state['total_steps'],128)
+            # STOP during the independent audit cannot promote, and the accepted
+            # learned controller is preserved without an unnecessary PPO update.
+            self.assertEqual(p['stage'],0);self.assertEqual(p['confirmations'],0)
+            self.assertIsNotNone(p['readiness_pending'])
+            self.assertEqual(p['demonstration_experiences'],123);self.assertEqual(state['total_steps'],0)
             self.assertTrue(any(x['kind']=='demonstration_accepted' for x in p['history']))
     def test_interrupted_trial_leaves_committed_policy(self):
         from policy_compat import PPO

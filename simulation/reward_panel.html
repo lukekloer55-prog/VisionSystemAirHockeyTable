@@ -12,6 +12,7 @@
 <div id="message" role="alert"></div><small>Closing this browser tab does not stop training. Closing the MuJoCo training window or pressing Ctrl+C stops training and saves the policy.</small>
 <details><summary>Last rally reward breakdown</summary><pre id="breakdown">No finished rally yet.</pre></details>
 <p><small id="run"></small></p>
+<script src="/panel_requests.js"></script>
 <script>
 const token='__PANEL_TOKEN__'; let ready=false, controls={}, defaults={};
 const el=id=>document.getElementById(id);
@@ -26,13 +27,13 @@ function build(data){controls=data.controls;defaults=data.defaults;for(const [ke
  const applied=document.createElement('div');applied.className='applied';applied.id=key+'-applied';
  card.append(cat,label,row,applied);el('controls').append(card);
  }ready=true;}
-async function refresh(){try{const response=await fetch('/api/state');if(!response.ok)throw Error('Server unavailable');const data=await response.json();if(!ready)build(data);
+async function refresh(){try{const response=await panelFetch('/api/state');if(!response.ok)throw Error('Server unavailable');const data=await response.json();if(!ready)build(data);
  el('steps').textContent=data.metrics.steps.toLocaleString();el('scored').textContent=data.metrics.goals_scored;el('conceded').textContent=data.metrics.goals_conceded;el('rallies').textContent=data.metrics.rallies;
  el('status').textContent=data.status;el('run').textContent='Run folder: '+data.run_dir;
  for(const key of Object.keys(controls))el(key+'-applied').textContent='Applied: '+data.active[key]+(data.pending?' · queued: '+data.pending.values[key]:'');
  if(data.metrics.last_reward_breakdown)el('breakdown').textContent=JSON.stringify(data.metrics.last_reward_breakdown,null,2);
  }catch(error){el('status').textContent='Training server is offline. If training ended, your saved files remain in the run folder.';}}
-el('apply').onclick=async()=>{if(!ready)return;try{const response=await fetch('/api/rewards',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Token':token},body:JSON.stringify({values:values()})});const data=await response.json();if(!response.ok)throw Error(data.error);el('message').textContent='Queued. At real-time viewing speed, a 1,024-step batch takes about 20 seconds, plus updates/evaluation.';await refresh();}catch(error){el('message').textContent=error.message;}};
+el('apply').onclick=async()=>{if(!ready)return;try{const response=await panelFetch('/api/rewards',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Token':token},body:JSON.stringify({values:values()})});const data=await response.json();if(!response.ok)throw Error(data.error);el('message').textContent='Queued. At real-time viewing speed, a 1,024-step batch takes about 20 seconds, plus updates/evaluation.';await refresh();}catch(error){el('message').textContent=error.message;}};
 el('defaults').onclick=()=>{if(ready){setValues(defaults);el('message').textContent='Defaults loaded into sliders. Click Apply to use them.';}};
 el('export').onclick=()=>{if(!ready)return;const url=URL.createObjectURL(new Blob([JSON.stringify(values(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='reward_settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 refresh();setInterval(refresh,1000);

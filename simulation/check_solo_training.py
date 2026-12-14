@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as tmp:
  e=SkillsEnv('movement',settings);policy=PPO('MlpPolicy',e,n_steps=2,batch_size=4,n_epochs=1,device='cpu',policy_kwargs={'net_arch':[8,8]})
  Store(src).save({'schema':SCHEMA,'mode':'movement','settings':asdict(settings),'geometry':json.loads(Path(__file__).with_name('plotclock_geometry.json').read_text())},{'champion':policy})
  config=root/'curr.json';config.write_text(json.dumps(asdict(curr)));run=root/'solo'
- args=['train_gpu_league.py','--run-dir',str(run),'--mode','selfplay','--num-envs','2','--steps-per-round','4','--rounds','1']
+ args=['train_gpu_league.py','--run-dir',str(run),'--mode','selfplay','--num-envs','2','--steps-per-round','4','--rounds','1','--no-teach-examples']
  with patch('mjx_movement.MJXMovement',TestWorlds),patch.object(sys,'argv',args+['--initial-run',str(src),'--curriculum',str(config)]):train_gpu_league.main()
  first,_=Store(run).load();assert first['round']==1 and first['phase']=='train' and not first['evaluation'];assert 'last_league' not in first
  with patch('mjx_movement.MJXMovement',TestWorlds),patch.object(sys,'argv',args+['--resume']):train_gpu_league.main()

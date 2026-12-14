@@ -15,6 +15,7 @@ class Tests(unittest.TestCase):
   self.setpuck(e,[0,-.3],[0,-.2]);self.assertTrue(e.advice().defending)
   e.sequence[0].update(*e.puck(),e.paddle(0)[0],True,.02,.45)
   self.assertEqual(e.sequence[0].stage,'control')
+  self.setpuck(e,[0,-.3],[0,0])
   for _ in range(7):e.sequence[0].update(*e.puck(),e.paddle(0)[0],False,.02,.45)
   e._advice_cache={};self.assertFalse(e.advice().defending)
   self.setpuck(e,[0,-.3],[0,-2]);e.sequence[0].update(*e.puck(),e.paddle(0)[0],False,.02,.45);self.assertTrue(e.advice().defending)

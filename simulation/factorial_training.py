@@ -7,7 +7,7 @@ from skills_env import Curriculum
 from skills_controls import atomic_json,controls
 DEFAULT_FACTORS={'trajectory_position_cost':[.5,2.], 'shot_speed_m_s':[.8,1.5], 'shot_alignment_reward':[.5,2.]}
 ALLOWED={'trajectory_enabled','trajectory_position_cost','trajectory_velocity_cost','shot_speed_m_s','shot_alignment_reward','control_speed_m_s','tactical_progress_weight','defense_cost','pursuit_cost','intercept_reward'}
-CODE_FILES=('factorial_training.py','skills_env.py','tactics.py','play_sequence.py','paddle_trajectory.py','airhockey_env.py','mjx_movement.py','hybrid_movement.py','plotclock_geometry.json','servo_profile.py','policy_compat.py','table_demo.py','plotclock_demo.py','train_skills.py','model_source.py','command_guard.py','transfer_profile.py')
+CODE_FILES=('factorial_training.py','skills_env.py','tactics.py','play_sequence.py','paddle_trajectory.py','puck_avoidance.py','joint_travel.py','skills_controls.py','airhockey_env.py','mjx_movement.py','hybrid_movement.py','plotclock_geometry.json','servo_profile.py','policy_compat.py','table_demo.py','plotclock_demo.py','train_skills.py','model_source.py','command_guard.py','transfer_profile.py')
 def digest(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 def code_digest():
  return hashlib.sha256(''.join(digest(Path(__file__).with_name(n)) for n in CODE_FILES).encode()).hexdigest()
@@ -143,6 +143,7 @@ def worker(study,job_id):
   began=time.monotonic();policy.learn(c['steps'],reset_num_timesteps=True,callback=Progress())
   if stop() or policy.num_timesteps!=c['steps']:raise Stopped()
   state={'schema':SCHEMA,'geometry':m['source_state']['geometry'],'settings':asdict(settings),'mode':'selfplay','curriculum':asdict(curr),'total_steps':int(policy.num_timesteps),'round':1,'phase':'train_a','trained':0,'seed':job['seed'],'num_envs':1,'steps_per_round':262144,'checkpoint_steps':65536,'match_rallies':8,'experiment':job,'lineage':[*m['source_state'].get('lineage',[]),{'run':Path(m['source']).name,'mode':m['source_state']['mode'],'steps':m['source_state'].get('total_steps',0)}]}
+  state['planar_proxy']=True
   Store(folder).save(state,{'champion':policy})
   env.close();env=None
   atomic_json(study/'progress.json',{'job':job_id,'phase':'evaluation','steps':policy.num_timesteps,'updated':time.time()})

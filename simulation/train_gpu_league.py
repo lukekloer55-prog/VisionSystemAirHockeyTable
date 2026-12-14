@@ -30,19 +30,21 @@ def _evaluate(env,a,b,seed,rallies,stop):
     while finished<rallies:
         n=min(env.num_envs,rallies-finished)
         env._seeds=[seed+(finished+i)//2 for i in range(env.num_envs)]
-        obs=env.reset();env.pool=[b,a];env.assignment=np.arange(env.num_envs)%2;done=np.zeros(env.num_envs,bool)
+        roles=(finished+np.arange(env.num_envs))%2
+        obs=env.reset();env.pool=[b,a];env.assignment=roles.copy();done=np.zeros(env.num_envs,bool)
         for _ in range(round(env.envs[0].curriculum.rally_seconds/env.envs[0].settings.control_dt)+2):
             if stop():return None
             actions=np.zeros((env.num_envs,2),np.float32)
             for role,policy in enumerate((a,b)):
-                ids=np.arange(role,env.num_envs,2);actions[ids]=policy.predict(obs[ids],deterministic=True)[0]
+                ids=np.flatnonzero(roles==role)
+                if len(ids):actions[ids]=policy.predict(obs[ids],deterministic=True)[0]
             obs,_,ends,infos=env.step(actions)
             # Resetting worlds must keep their assigned evaluator, not sample the pool.
-            env.assignment=np.arange(env.num_envs)%2
+            env.assignment=roles.copy()
             for i in range(n):
                 if ends[i] and not done[i]:
                     info=infos[i];outcomes[info['outcome']]=outcomes.get(info['outcome'],0)+1
-                    if info['winner'] is not None:scores[info['winner']^(i%2)]+=1
+                    if info['winner'] is not None:scores[info['winner']^int(roles[i])]+=1
                     done[i]=True
             if done[:n].all():break
         if not done[:n].all():raise RuntimeError('Evaluation exceeded bounded rally duration')
@@ -87,7 +89,7 @@ def main():
         try:
             if args.resume:
                 state,folder=store.load()
-                if state.get('backend')!='mjx-league-v1' or state['mode']!=args.mode or state['geometry']!=geometry:p.error('Saved backend, mode or geometry mismatch')
+                if state.get('backend')!='mjx-league-v1' or state['mode']!=args.mode or state['geometry']!=geometry or not compatible_schema(state.get('schema')):p.error('Saved backend, mode, observation schema or geometry mismatch')
                 models={x.stem:PPO.load(x,device='cpu') for x in folder.glob('*.zip')}
             else:
                 settings=Settings();curr=Curriculum(**json.loads(args.curriculum.read_text())).validate() if args.curriculum else Curriculum();source_model=None;lineage=None
@@ -115,6 +117,7 @@ def main():
                 state['league_rules']='goals-first-to-7-v1'
             if args.mode=='league' and state['curriculum'].get('game_drill',0):p.error('Use selfplay for solo drills; League uses full play')
             state['schema']=SCHEMA
+            state['planar_proxy']=True
             state['num_envs']=args.num_envs if args.num_envs is not None else state['num_envs'];state['cpu_envs']=args.cpu_envs if args.cpu_envs is not None else state['cpu_envs']
             if not 1<=state['num_envs']<=256 or not 0<=state['cpu_envs']<=min(32,os.cpu_count() or 1):p.error('Invalid GPU/CPU world counts')
             if (run/'STOP').exists():(run/'STOP').unlink()
@@ -162,7 +165,10 @@ def main():
                     if not state['candidate_steps']:
                         pending=run/'pending_rewards.json'
                         if pending.exists():
-                            values=validate(state['mode'],json.loads(pending.read_text())['values']);curr=Curriculum(**{**state['curriculum'],**values}).validate();state['curriculum']=asdict(curr);pending.unlink()
+                            from skills_controls import read_pending_values
+                            values=read_pending_values(pending,state['mode'])
+                            if values is None:continue
+                            curr=Curriculum(**{**state['curriculum'],**values}).validate();state['curriculum']=asdict(curr);pending.unlink()
                             for e in gpu.envs+arena.envs:e.set_curriculum(curr)
                             if state['cpu_envs']:env.cpu.env_method('set_curriculum',curr)
                         state['names'].update({k:'Challenger '+str(i+1)+' / round '+str(state['round']+1) for i,k in enumerate(keys)});publish()

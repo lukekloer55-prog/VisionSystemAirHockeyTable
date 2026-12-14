@@ -24,6 +24,7 @@ def main():
                 if float(frames['updated'])!=last:
                     last=float(frames['updated'])
                     while len(envs)<len(frames['qpos']):create()
+                    while len(envs)>len(frames['qpos']):envs.pop().close()
                     for i,e in enumerate(envs):
                         if i>=len(frames['qpos']):break
                         e.controlled_contacts=list(frames['controlled_contacts'][i]) if 'controlled_contacts' in frames else [False,False];e._advice_cache={};e._prediction_cache={};e.data.qpos[:]=frames['qpos'][i];e.data.qvel[:]=frames['qvel'][i];e.target=frames['target'][i].copy();e.data.mocap_pos[0]=[*e.target,.025];mujoco.mj_forward(e.model,e.data)
@@ -35,9 +36,20 @@ def main():
                 time.sleep(.03)
         else:
             from policy_compat import PPO
-            e=create();episode=0
+            from model_source import load_source
+            e=None;episode=0;configuration=None
             while True:
-                model=PPO.load(run/'latest.zip',device='cpu');e.opponent=model if e.mode=='game' else None;obs,_=e.reset(seed=episode);episode+=1
+                # Resolve settings and weights from the same committed generation.
+                for attempt in range(3):
+                    try:
+                        saved,checkpoint=load_source(run);model=PPO.load(checkpoint,device='cpu');break
+                    except FileNotFoundError:
+                        if attempt==2:raise
+                current=(saved['mode'],saved['settings'],saved['curriculum'])
+                if e is None or current!=configuration:
+                    if e is not None:e.close();envs.remove(e)
+                    meta=saved;e=create();configuration=current
+                e.opponent=model if e.mode=='game' and not e.solo else None;obs,_=e.reset(seed=episode);episode+=1
                 while True:
                     began=time.monotonic();obs,_,term,trunc,info=e.step(model.predict(obs,deterministic=True)[0])
                     if e.viewer is not None and not e.viewer.is_running():return

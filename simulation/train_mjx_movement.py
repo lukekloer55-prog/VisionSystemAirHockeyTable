@@ -25,7 +25,7 @@ def main():
     if args.resume and args.servo_profile!='saved':p.error('Change servo profile in a new run, not on resume')
     if not 1<=args.num_envs<=256 or not 0<=args.cpu_envs<=min(32,os.cpu_count() or 1) or args.steps<0:p.error('GPU worlds 1..256; CPU worlds 0..available cores (max 32)')
     if args.resume and args.expand_joint_travel:p.error('Create a new stage to expand joint travel; existing runs retain their settings')
-    if args.resume and args.initial_run:p.error('Resume and initial-run are mutually exclusive')
+    if args.resume and (args.initial_run or args.curriculum):p.error('Resume restores saved configuration; omit initial-run and curriculum')
     from dataclasses import asdict
     import numpy as np
     import torch
@@ -41,13 +41,21 @@ def main():
     torch.set_num_threads(1)
     geometry_file=Path(__file__).with_name('plotclock_geometry.json')
     geometry_hash=hashlib.sha256(geometry_file.read_bytes()).hexdigest()
-    settings=Settings();initial=None;lineage=None;run=args.run_dir
+    settings=Settings();initial=None;lineage=None;run=args.run_dir;saved_state=None
     if args.resume:
-        meta=json.loads((run/'mjx_run.json').read_text())
-        if not geometry_matches(meta) or meta.get('schema')!='mjx-movement-experimental-v1':p.error('Geometry/schema mismatch')
-        initial=run/'latest.zip'
+        if (run/'CURRENT.json').exists():
+            saved_state,folder=Store(run).load()
+            if saved_state.get('mode')!='movement' or not compatible_schema(saved_state.get('schema')) or not geometry_matches(saved_state):p.error('Committed movement geometry/schema mismatch')
+            initial=folder/'champion.zip'
+            meta={'schema':'mjx-movement-experimental-v1','targets':'whole_robot_half_v1','experimental':True,
+                  'geometry':saved_state['geometry'],'lineage':saved_state.get('lineage') or [],
+                  'demonstration_report':saved_state.get('demonstration_report')}
+        else:
+            meta=json.loads((run/'mjx_run.json').read_text())
+            if not geometry_matches(meta) or meta.get('schema')!='mjx-movement-experimental-v1':p.error('Geometry/schema mismatch')
+            initial=run/'latest.zip'
         if not initial.exists():p.error('No checkpoint to resume')
-        settings=Settings(**meta.get('settings',{'action_angle_rad':.30})).validate()
+        settings=Settings(**(saved_state['settings'] if saved_state else meta.get('settings',{'action_angle_rad':.30}))).validate()
     else:
         if args.initial_run:
             src=args.initial_run
@@ -66,7 +74,7 @@ def main():
     with RunLock(run/'trainer.lock'):
         if args.resume and (run/'STOP').exists():(run/'STOP').unlink()
         curriculum_file=run/'curriculum.json'
-        curriculum=Curriculum(**json.loads(curriculum_file.read_text())) if curriculum_file.exists() else Curriculum(**json.loads(args.curriculum.read_text())) if args.curriculum else Curriculum()
+        curriculum=Curriculum(**saved_state['curriculum']) if saved_state else Curriculum(**json.loads(curriculum_file.read_text())) if curriculum_file.exists() else Curriculum(**json.loads(args.curriculum.read_text())) if args.curriculum else Curriculum()
         if not args.resume and args.initial_run:
             from transfer_profile import inherit_arm
             curriculum=inherit_arm(curriculum,info)
@@ -82,8 +90,15 @@ def main():
             elapsed=time.monotonic()-began
             atomic_json(run/'progress.json',{'total_steps':model.num_timesteps,'updated':time.time(),'gpu_envs':args.num_envs,'cpu_envs':args.cpu_envs,'total_envs':args.num_envs+args.cpu_envs,'experience_steps_per_second':(model.num_timesteps-start_steps[0])/max(elapsed,.001)})
         def save():
-            model.save(run/'pending.zip');os.replace(run/'pending.zip',run/'latest.zip');progress()
-            if (run/'SAVE').exists():(run/'SAVE').unlink()
+            # CURRENT is authoritative: weights and physical/reward settings are
+            # committed together. The old files remain viewer compatibility mirrors.
+            state=dict(schema=SCHEMA,geometry=json.loads(geometry_file.read_text()),mode='movement',
+                settings=asdict(settings),curriculum=asdict(curriculum),planar_proxy=True,
+                source_backend='MJX',lineage=meta.get('lineage') or [],total_steps=model.num_timesteps,
+                num_envs=args.num_envs,cpu_envs=args.cpu_envs,demonstration_report=meta.get('demonstration_report'))
+            folder=Store(run).save(state,{'champion':model})
+            import shutil
+            shutil.copyfile(folder/'champion.zip',run/'pending.zip');os.replace(run/'pending.zip',run/'latest.zip');progress()
         class Callback(BaseCallback):
             def _on_training_end(self):
                 from episode_diagnostics import record
@@ -128,7 +143,10 @@ def main():
             while not stop[0] and not (run/'STOP').exists():
                 pending=run/'pending_rewards.json'
                 if pending.exists():
-                    values=validate('movement',json.loads(pending.read_text())['values']);curriculum=Curriculum(**{**asdict(curriculum),**values}).validate()
+                    from skills_controls import read_pending_values
+                    values=read_pending_values(pending,'movement')
+                    if values is None:continue
+                    curriculum=Curriculum(**{**asdict(curriculum),**values}).validate()
                     if args.cpu_envs:env.set_curriculum(curriculum)
                     else:
                         for e in gpu.envs:e.set_curriculum(curriculum)

@@ -23,7 +23,7 @@ def check_import(mode):
             (src/'mjx_run.json').write_text(json.dumps({'schema':SCHEMA,'mode':mode,'backend':'mjx-league-v1','geometry':state['geometry']}))
             state['lineage']={'run':'previous-stage'}
         folder=Store(src).save(state,{'champion':source});before=hashlib.sha256((folder/'champion.zip').read_bytes()).hexdigest()
-        with patch('mjx_movement.MJXMovement',TestGPU),patch.object(sys,'argv',['train_mjx_movement.py','--run-dir',str(dest),'--initial-run',str(src),'--num-envs','2','--steps','4']):train_mjx_movement.main()
+        with patch('mjx_movement.MJXMovement',TestGPU),patch.object(sys,'argv',['train_mjx_movement.py','--run-dir',str(dest),'--initial-run',str(src),'--num-envs','2','--steps','4','--no-teach-examples']):train_mjx_movement.main()
         meta=json.loads((dest/'mjx_run.json').read_text());assert meta['settings']['paddle_mass_kg']==.21 and meta['total_envs']==2 and meta['lineage']['source_run']==str(src.resolve())
         loaded=PPO.load(dest/'latest.zip',device='cpu');assert loaded.num_timesteps==6
         assert hashlib.sha256((folder/'champion.zip').read_bytes()).hexdigest()==before

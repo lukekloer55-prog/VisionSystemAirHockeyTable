@@ -13,9 +13,9 @@ class Tests(unittest.TestCase):
  def test_complete_sequence_and_commitment(self):
   s=PlaySequence();p=np.array([0.,-.23]);pad=np.array([0.,-.3]);a=self.advice()
   s.update(p,[0,-1],pad,True,.02,.45,a);self.assertEqual(s.stage,'control')
-  for _ in range(7):s.update(p,[0,-.2],pad,False,.02,.45,a)
+  for _ in range(7):s.update(p,[0,0],pad,False,.02,.45,a)
   self.assertEqual(s.stage,'setup')
-  for _ in range(6):s.update(p,[0,-.2],pad,False,.02,.45,a)
+  for _ in range(6):s.update(p,[0,0],pad,False,.02,.45,a)
   self.assertEqual(s.stage,'strike');target=s.shape(a,.05).target.copy()
   a.contact[:]=[.2,-.4]
   self.assertTrue(np.allclose(s.shape(a,.05).target,target))
@@ -24,7 +24,8 @@ class Tests(unittest.TestCase):
   self.assertEqual(s.stage,'recover')
   s.update(p,[0,-1],pad,False,.1,.45,a);self.assertEqual(s.stage,'intercept')
  def test_stationary_pursuit_and_safety_fallback(self):
-  s=PlaySequence();s.update([0,-.3],[0,0],[0,-.5],False,0,.45)
+  s=PlaySequence()
+  for _ in range(8):s.update([0,-.3],[0,0],[0,-.5],False,.02,.45)
   self.assertEqual(s.stage,'setup')
   s.update([0,-.3],[0,-2],[0,-.5],False,.02,.45);self.assertEqual(s.stage,'intercept')
   s.enter('strike');s.update([0,-.3],[0,0],[0,-.5],False,.46,.45);self.assertEqual(s.stage,'recover')

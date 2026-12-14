@@ -1,6 +1,7 @@
 """Local dashboard operations; subprocesses use fixed arguments, never shell text."""
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -72,7 +73,10 @@ def action(c, kind, data):
             unit=f'airhockey-{mode}.service'
             if record.get('unit') != unit: raise ValueError('This run has no unattended service. Use its training page to stop it.')
             invocation=command(['systemctl','--user','show',unit,'--property=ExecStart','--value'])
-            if str(p) not in invocation: raise ValueError('That service belongs to another run.')
+            # A substring check also matches /runs/model-old for /runs/model.
+            # Require the complete --run-dir argument emitted by our unit file.
+            argument=r'--run-dir\s+(?:"'+re.escape(str(p))+r'"|'+re.escape(str(p))+r')(?=\s*;|\s+--|\s*}|$)'
+            if not re.search(argument,invocation): raise ValueError('That service belongs to another run.')
             (p/'STOP').touch()
         message=command([sys.executable,str(c.code/'training_service.py'),kind,'--mode',mode,'--run-dir',str(p)])
         return {'message':message or 'Stop & save requested; service disabled. Wait for training to finish saving.'}

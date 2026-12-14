@@ -48,6 +48,7 @@
 
 <p><small>Penalty sliders are positive amounts that are subtracted. Closing this browser tab does not stop training. The original rally trainer retains its separate reward panel.</small></p>
 
+<script src="/panel_requests.js"></script>
 <script>
 
 const token='__TOKEN__',el=id=>document.getElementById(id);let state=null,fields={},selection='',busy=false;
@@ -70,7 +71,7 @@ function values(){return Object.fromEntries(Object.keys(fields).map(k=>[k,Number
 
 function setValues(v){for(const key of Object.keys(fields)){el(key+'-number').value=v[key];el(key+'-slider').value=v[key];}}
 
-const stageOptions={movement_stage:['Full own half','1 - Nearby reachable targets','2 - Wider reachable targets','3 - Approach stationary puck','4 - Approach slowly moving puck'],game_drill:['Full play','Solo defense: random incoming shots','Solo straight shots','Solo bank shots','Solo hit speed + angle']};
+const stageOptions={movement_stage:['Full own half','1 - Nearby reachable targets','2 - Wider reachable targets','3 - Approach stationary puck','4 - Approach slowly moving puck'],game_drill:['Full play','Solo defense: random incoming shots','Solo straight shots','Solo bank shots','Solo hit speed + angle','Stop an incoming puck and return it']};
 function buildRewards(v){fields=state.controls[el('mode').value];el('rewards').replaceChildren();
 
  for(const [key,[name,min,max,step]] of Object.entries(fields)){
@@ -121,7 +122,7 @@ function update(){const run=selected(),exists=!!run,active=state.runs.some(r=>r.
 
 }
 
-async function refresh(){try{const response=await fetch('/api/state');if(!response.ok)throw Error('Panel unavailable');const incoming=await response.json();const first=!state;state=incoming;el('workers').max=state.cpu_count||32;
+async function refresh(){try{const response=await panelFetch('/api/state');if(!response.ok)throw Error('Panel unavailable');const incoming=await response.json();const first=!state;state=incoming;el('workers').max=state.cpu_count||32;
 
  syncOptions('run','Create a new run');syncOptions('initial','New untrained model');followLatestSource(state.default_source,'initial');
 
@@ -129,7 +130,7 @@ async function refresh(){try{const response=await fetch('/api/state');if(!respon
 
  }catch(error){message('Control panel is offline. Restart training_ui.py to reconnect.');}}
 
-async function action(kind,data){busy=true;update();try{const response=await fetch('/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Token':token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error);message(result.message);return true;}catch(error){message(error.message);return false;}finally{busy=false;await refresh();}}
+async function action(kind,data){if(busy)return false;busy=true;update();try{const response=await panelFetch('/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Token':token},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw Error(result.error);message(result.message);return true;}catch(error){message(error.message);return false;}finally{busy=false;await refresh();}}
 
 el('new').onclick=()=>newRun();
 

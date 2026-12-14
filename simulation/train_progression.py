@@ -19,6 +19,7 @@ TEACHING_SOURCE='304217f112178eec9462b624d80bd9daefb35b2f34da9713e9c9c3d493c83f6
 ALL_SKILL_SOURCE='6afc10d9ea9aea53c719c8efdaf2d8f241faa28a02a912d6456e74d13b717709'
 TRACKING_SOURCE='b34ea36fd87da12b7ea712655230af99fe7f178ab8590a1b7d5dee982d79d041'
 CURVED_ROUTE_SOURCE='31f79c6ee4b5ca8f2394ed1349fe7c2854aab3d7b89b200c5f3b65eab6bae224'
+NEAR_EDGE_SOURCE='4c02882fc455506c1c970db946b76961de710d441a515866c70b34350cb188b2'
 PUCK_CLEARANCE_SOURCE='ce81d3393311ccd5797e7b2cdf800a14fed0debe12ed8c22fbf45a0597e18c68'
 FRONT_REACH_SOURCE='80fa388f3ec0859dd7778c5421c9d2ebabfaff12926649de0eaa8982fca839c0'
 CONTINUOUS_SOURCE='b09dd0e4a0d3ee769d19434592534f573aa3ec5eb0d268f8289622e040a62f98'
@@ -37,7 +38,7 @@ def validate_resume(state, geometry, schema, code_hash, versions):
     if state['geometry']!=geometry or state['schema']!=schema or p['runtime']!=versions:
         raise ValueError('Runtime, geometry or observation schema changed; progression cannot resume safely.')
     if p['code_hash']==code_hash:return False
-    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,ALL_SKILL_SOURCE,TRACKING_SOURCE,FRONT_REACH_SOURCE,PUCK_CLEARANCE_SOURCE,CURVED_ROUTE_SOURCE,*KNOWN_LF_SOURCES):return True
+    if p['code_hash'] in (ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,ALL_SKILL_SOURCE,TRACKING_SOURCE,FRONT_REACH_SOURCE,PUCK_CLEARANCE_SOURCE,CURVED_ROUTE_SOURCE,NEAR_EDGE_SOURCE,*KNOWN_LF_SOURCES):return True
     raise ValueError('Unrecognized code change. Keep this run and restore its software or import into a new manual run.')
 
 def preserve_upgrade_snapshot(run,folder):
@@ -167,6 +168,29 @@ def evaluate(policy,settings,stage,episodes,seed,stop,progress=lambda **kw:None,
 
 def compact(result):return {k:v for k,v in result.items() if k!='measurements'}
 
+
+def verify_demonstrated_readiness(policy,settings,stage,config,assess,stop,progress,seed):
+    """A learned controller may pass without destructive extra PPO updates.
+
+    All normal gates apply. These seeds are separate from demonstration fitting,
+    round selection and ordinary rollback evaluation. No teacher acts here.
+    """
+    checks=[]
+    for check in range(config['confirmations']+1):
+        if stop():raise StopRequested()
+        episodes=config['eval_episodes']*(2 if check==config['confirmations'] else 1)
+        result=assess(policy,settings,stage,episodes,seed+check*1000,stop,progress)
+        reasons=gates(stage,result);retained=[]
+        if not reasons:
+            for previous in range(stage):
+                value=assess(policy,settings,previous,config['eval_episodes'],seed+100000+check*1000+previous*100,stop,progress)
+                why=gates(previous,value,retention=True)
+                retained.append({'stage':previous,'result':compact(value),'reasons':why})
+                if why:reasons.append('Earlier skill failed retention: '+STAGES[previous][1])
+        checks.append({'result':compact(result),'retention':retained,'reasons':reasons})
+        if reasons:return False,checks
+    return True,checks
+
 def selfplay_command(run,config,child):
     script='train_gpu_league.py' if config['backend']=='gpu' else 'train_skills.py'
     cmd=[sys.executable,'-u',str(Path(__file__).with_name(script)),'--mode','selfplay','--run-dir',str(child),
@@ -245,6 +269,23 @@ def run_training(run, config=None, respect_stop=False):
             store.save(state,models);remember(run.parent,run.name);publish(True)
         def event(kind,**data):
             store.event({'kind':kind,**data});p['history']=(p['history']+[{'time':time.time(),'kind':kind,**data}])[-80:]
+        def advance_stage(index,policy,metric,audit,source='ppo'):
+            """Commit the exact evaluated policy before changing task difficulty."""
+            suffix=f'-speed-{level(index)}' if config['adaptive_speed'] and level(index)<2 else ''
+            milestone=run/'milestones'/(STAGES[index][0]+suffix);milestone.mkdir(parents=True,exist_ok=True)
+            Store(milestone).save(state,{'champion':policy})
+            if config['adaptive_speed'] and level(index)<2:
+                old_level=level(index);p['speed_levels'][str(index)]=old_level+1
+                event('speed_increased',stage=index,from_level=old_level,to_level=old_level+1,audit=compact(audit),source=source)
+                p['reason']='Skill passed independent tests; practising the next speed level before promotion'
+            else:
+                p['passed'].append({'stage':index,'speed_level':level(index),'result':metric,'audit':compact(audit),'steps':state['total_steps']})
+                event('promoted',stage=index,audit=compact(audit),source=source);p['stage']+=1
+                p['reason']='Skill passed repeated tests and a fresh-seed audit'
+            p.update(stage_blocks=0,confirmations=0,best=None,last=None,stale_blocks=0,rejected=[],trial=None,
+                     regression_streak=0,learning_rate=3e-5,entropy_coefficient=0.,mechanical_failures=0,rehearsal=None,readiness_pending=None)
+            models.pop('best',None);models.pop('rollback',None)
+            save()
         def budget_reached():
             return p['mechanical_failures']>=3 or p['stage_blocks']>=config['max_stage_blocks'] or p['stale_blocks']>=config['plateau_blocks']
         def recover_or_stop(metric):
@@ -303,12 +344,12 @@ def run_training(run, config=None, respect_stop=False):
                 p['trained_stage']=training_stage
                 p['speed_level']=level(training_stage);p['planned_speed_m_s']=task_curr(training_stage).paddle_speed_limit_m_s
                 p['planned_acceleration_m_s2']=task_curr(training_stage).paddle_accel_limit_m_s2
-                if p.get('measurement_version')!=8:
+                if p.get('measurement_version')!=9:
                     p['phase']='evaluation';p['reason']='Rechecking saved skills after demonstration and setup updates';publish(True)
                     if 'best' in models:
                         p['best']=compact(assess(models['best'],settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
                     p['demonstration_keys']=[]
-                    p['measurement_version']=8;p['confirmations']=0;p['trial']=None;models.pop('rollback',None);save()
+                    p['measurement_version']=9;p['confirmations']=0;p['trial']=None;models.pop('rollback',None);save()
                 demo_key=f"{training_stage}:{level(training_stage)}:{p['recovery_cycle']}"
                 if config['movement_demonstrations'] and demo_key not in p['demonstration_keys']:
                     from movement_demonstrations import clone_policy
@@ -346,8 +387,23 @@ def run_training(run, config=None, respect_stop=False):
                                  regression_streak=0,learning_rate=3e-5,entropy_coefficient=0.)
                         p['recovery_strategy']='demonstration-assisted refinement'
                         p['reason']='Successful examples improved independent tests; continuing PPO and normal promotion checks'
-                    else:p['reason']='Examples did not improve independent tests; saved policy retained and PPO continues'
+                        if training_stage==index and not gates(index,measured):
+                            p['readiness_pending']={'stage':index,'speed_level':level(index),'metric':measured}
+                    else:
+                        p['reason']='Examples did not improve independent tests; saved policy retained and PPO continues'
+                        if training_stage==index and not gates(index,baseline):
+                            p['readiness_pending']={'stage':index,'speed_level':level(index),'metric':baseline}
                     save()
+                pending=p.get('readiness_pending')
+                if pending and pending['stage']==index and pending['speed_level']==level(index):
+                    p['phase']='demonstration_audit';p['reason']='Learned examples pass; checking new seeds and retained skills before further PPO';publish(True)
+                    seed=20000000+index*1000000+level(index)*200000+p['recovery_cycle']*10000
+                    ready,checks=verify_demonstrated_readiness(models['champion'],settings,index,config,assess,stopping,lambda **kw:publish(**kw),seed)
+                    event('demonstration_readiness_passed' if ready else 'demonstration_readiness_failed',checks=checks)
+                    p['readiness_pending']=None
+                    if ready:
+                        advance_stage(index,models['champion'],pending['metric'],checks[-1]['result'],'demonstrations');continue
+                    p['reason']='Learned examples need more practice: '+'; '.join(checks[-1]['reasons']);save()
                 p['trained_stage']=training_stage
                 p['block']+=1;p['stage_blocks']+=1;p['phase']='training';p['reason']='Collecting experience; promotion uses separate tests'
                 state['mode']='movement' if STAGES[training_stage][2]=='movement' else 'selfplay'
@@ -433,22 +489,7 @@ def run_training(run, config=None, respect_stop=False):
                         audit=assess(policy,settings,index,config['eval_episodes']*2,12000000+p['block']*10000,stopping,lambda **kw:publish(**kw))
                         reasons=gates(index,audit)
                         if not reasons:
-                            suffix=f'-speed-{level(index)}' if config['adaptive_speed'] and level(index)<2 else ''
-                            milestone=run/'milestones'/(STAGES[index][0]+suffix);milestone.mkdir(parents=True,exist_ok=True)
-                            from train_skills import Store as MilestoneStore
-                            MilestoneStore(milestone).save(state,{'champion':policy})
-                            if config['adaptive_speed'] and level(index)<2:
-                                old_level=level(index);p['speed_levels'][str(index)]=old_level+1
-                                event('speed_increased',stage=index,from_level=old_level,to_level=old_level+1,audit=compact(audit))
-                                p.update(stage_blocks=0,confirmations=0,best=None,last=None,stale_blocks=0,rejected=[],trial=None,
-                                         regression_streak=0,learning_rate=3e-5,mechanical_failures=0)
-                                models.pop('best',None);models.pop('rollback',None)
-                                p['reason']='Skill passed independent tests; practising the next speed level before promotion'
-                                save();continue
-                            p['passed'].append({'stage':index,'speed_level':level(index),'result':metric,'audit':compact(audit),'steps':state['total_steps']})
-                            event('promoted',stage=index,audit=compact(audit));p['stage']+=1;p['stage_blocks']=0;p['confirmations']=0
-                            p['best']=None;p['stale_blocks']=0;p['rejected']=[];models.pop('best',None);p['last']=None
-                            p['reason']='Skill passed repeated tests and a fresh-seed audit';save();continue
+                            advance_stage(index,policy,metric,audit);continue
                         p['confirmations']=0;p['reason']='Fresh-seed audit failed: '+'; '.join(reasons);event('audit_failed',result=compact(audit))
                     if config['auto_rewards'] and reasons and p['rehearsal'] is None and p['mechanical_failures']==0 and not p['trial'] and (not p['recovery_cycle'] or p['stage_blocks']>2):
                         analysis=analyze(list(measurements),{});change=proposal(analysis,p['weights'],p['rejected'])

@@ -17,7 +17,7 @@ class SkillTeacher:
         if not (abs(q[0])<WIDTH/2-r and -LENGTH/2+r<q[1]<-r):return False
         try:a=motor_targets(q-[0,BASE_Y])
         except ValueError:return False
-        return bool(e.arm_target_valid(q,margin_deg=3. if self.phase=='setup' else 0.) and np.max(np.abs(a))<=e.settings.action_angle_rad)
+        return bool(e.arm_target_valid(q,margin_deg=3.) and np.max(np.abs(a))<=e.settings.action_angle_rad)
 
     def waypoint(self,start,end,puck,radius):
         """Shortest collision-free polygon route around the puck, inside arm reach."""
@@ -63,7 +63,7 @@ class SkillTeacher:
                         travel_time=self.touch_age+.025+.15*(1-np.exp(-elapsed/.15))
                     target=start+incoming*.23*travel_time
                 else:
-                    tr=e.trajectories[0];target=tr.next_reference(dt)[0] if tr.valid else e.advice().target
+                    tr=e.trajectories[0];target=tr.next_reference(dt)[0] if tr.valid else pad
                 self.route=None;self.phase='setup'
             elif (p[1]>=0 and v[1]>0) or outgoing:
                 # A completed shot needs time to reach the goal. Keep the paddle
@@ -71,8 +71,8 @@ class SkillTeacher:
                 target=pad if self.lock is None else self.lock
                 if self.phase!='waiting':self.lock=pad.copy();target=self.lock
                 self.phase='waiting';self.route=None
-            elif c.game_drill==1 or p[1]>=0 or (v[1]<-.15 and np.linalg.norm(v)>c.control_speed_m_s):
-                tr=e.trajectories[0];target=tr.next_reference(dt)[0] if tr.valid else e.advice().target
+            elif c.game_drill==1 or p[1]>=0 or (self.phase!='strike' and e.sequence[0].stage in ('intercept','control','recover')):
+                tr=e.trajectories[0];target=tr.next_reference(dt)[0] if tr.valid else pad
                 self.route=None;self.phase='setup';self.shot_time=None
             else:
                 from tactics import plan

@@ -23,12 +23,15 @@ class LeagueEnv(WorkerEnv):
         if getattr(self,'pool',None):self.opponent=self.pool[int(self.np_random.integers(len(self.pool)))]
         return observation,info
 
-def make_env(settings,curriculum,paths,render):
+def make_env(settings,curriculum,paths,render,planar_proxy=False):
     signal.signal(signal.SIGINT,signal.SIG_IGN)
     import torch
     torch.set_num_threads(1)
     from stable_baselines3.common.monitor import Monitor
     env=LeagueEnv('game',Settings(**settings),Curriculum(**curriculum),'human' if render else None)
+    if planar_proxy:
+        from hybrid_movement import apply_proxy
+        apply_proxy(env)
     env.set_pool(paths)
     return Monitor(env)
 
@@ -42,7 +45,7 @@ def learn_candidate(job,stop_event):
         from policy_compat import PPO
         from stable_baselines3.common.callbacks import BaseCallback
         from stable_baselines3.common.vec_env import DummyVecEnv,SubprocVecEnv
-        factories=[partial(make_env,job['settings'],job['curriculum'],job['opponents'],job['render']) for _ in range(job['workers'])]
+        factories=[partial(make_env,job['settings'],job['curriculum'],job['opponents'],job['render'],job.get('planar_proxy',False)) for _ in range(job['workers'])]
         env=SubprocVecEnv(factories,start_method='spawn') if len(factories)>1 else DummyVecEnv(factories)
         learner=PPO.load(job['model'],env=env,device='cpu')
         learner.set_random_seed(job['seed'])
@@ -109,7 +112,7 @@ def train_batch(run,folder,state,candidates,stop,render):
                 out=Path(temp)/key;out.mkdir()
                 model=folder/(key+'.zip')
                 job=dict(model=str(model if model.exists() else folder/'champion.zip'),output=str(out),run=str(run.resolve()),
-                         settings=state['settings'],curriculum=state['curriculum'],workers=state['num_envs']//state['candidates'],
+                         settings=state['settings'],curriculum=state['curriculum'],planar_proxy=state.get('planar_proxy',False),workers=state['num_envs']//state['candidates'],
                          opponents=[str(folder/(k+'.zip')) for k in ['champion',*state['history']]],render=render,
                          steps=min(remaining,state['checkpoint_steps']),seed=state['seed']+state['round']*100003+index*1009+state['candidate_steps'][key])
                 proc=ctx.Process(target=learn_candidate,args=(job,event));proc.start();processes.append(proc);jobs.append((key,out))
@@ -171,6 +174,12 @@ def main():
                 models={key:PPO.load(path,device='cpu') for path in folder.glob('*.zip') for key in [path.stem]}
             else:
                 settings=Settings.load(args.config);curr=Curriculum(**json.loads(args.curriculum.read_text())).validate() if args.curriculum else Curriculum()
+                if args.initial_run:
+                    from model_source import load_source
+                    from transfer_profile import inherit_arm
+                    source,source_model=load_source(args.initial_run)
+                    if not args.config:settings=Settings(**source['settings']).validate()
+                    curr=inherit_arm(curr,source)
                 if args.servo_profile=='nameplate':
                     from servo_profile import nameplate
                     settings=nameplate(settings)
@@ -178,10 +187,10 @@ def main():
                            round=0,phase='league_start',seed=args.seed,candidates=args.candidates or 2,num_envs=args.num_envs or 2,
                            steps_per_round=args.steps_per_round,checkpoint_steps=args.checkpoint_steps,match_rallies=args.match_rallies,
                            total_steps=0,history=['history_000000'],champion_id=0,candidate_steps={},evaluation=[])
+                from model_source import uses_planar_proxy
+                state['planar_proxy']=uses_planar_proxy(source) if args.initial_run else False
                 env=SkillsEnv('game',settings,curr)
                 if args.initial_run:
-                    from model_source import load_source
-                    source,source_model=load_source(args.initial_run)
                     if not compatible_schema(source['schema']) or source['geometry']!=geometry or not __import__('servo_profile').compatible_physics(source['settings'],state['settings'],args.servo_profile=='nameplate'):p.error('Initial model geometry/schema/settings differs')
                     champion=PPO.load(source_model,device='cpu')
                     state['lineage']=[*source.get('lineage',[]),{'run':args.initial_run.name,'mode':source['mode'],'steps':source.get('total_steps',0)}]
@@ -197,6 +206,9 @@ def main():
             if env is not None:env.close()
             if state['curriculum'].get('game_drill',0):p.error('Solo drills use selfplay, not League')
             env=SkillsEnv('game',Settings(**state['settings']),Curriculum(**state['curriculum']),'human' if args.render else None)
+            if state.get('planar_proxy',False):
+                from hybrid_movement import apply_proxy
+                apply_proxy(env)
             folder=store.save(state,models)
             start_round=state['round'];keys=[f'candidate_{i}' for i in range(state['candidates'])]
             print(f"League: {len(keys)} candidates / {state['num_envs']} total simulations. Rendering: {args.render}",flush=True)

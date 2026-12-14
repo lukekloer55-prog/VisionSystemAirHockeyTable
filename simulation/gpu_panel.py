@@ -116,13 +116,21 @@ def action(c,kind,data):
 def export(c,name):
     path=c.path(name)
     if not (path/'mjx_run.json').exists() or not (path/'latest.zip').exists():raise ValueError('No saved GPU checkpoint yet')
+    if (path/'CURRENT.json').exists():
+        # CPU and GPU now share the committed snapshot format. Build all legacy
+        # aliases from that captured generation, not mutable live sidecars.
+        b=io.BytesIO(c.export(name))
+        with zipfile.ZipFile(b,'a',zipfile.ZIP_DEFLATED) as z:
+            pointer=json.loads(z.read(name+'/CURRENT.json'));base=name+'/'+pointer['snapshot']+'/'
+            state=json.loads(z.read(base+'state.json'))
+            z.writestr(name+'/latest.zip',z.read(base+'champion.zip'))
+            z.writestr(name+'/mjx_run.json',json.dumps(state))
+            z.writestr(name+'/curriculum.json',json.dumps(state.get('curriculum',{})))
+            z.writestr(name+'/progress.json',json.dumps({'total_steps':state.get('total_steps',0)}))
+        return b.getvalue()
+    if c.running(path):raise ValueError('Stop and save this older GPU run before exporting, so its model and settings stay together')
     b=io.BytesIO()
     with zipfile.ZipFile(b,'w',zipfile.ZIP_DEFLATED) as z:
-        if (path/'CURRENT.json').exists():
-            from train_skills import Store
-            _,folder=Store(path).load();z.write(path/'CURRENT.json',path.name+'/CURRENT.json')
-            for f in folder.iterdir():
-                if f.is_file():z.write(f,path.name+'/'+folder.name+'/'+f.name)
         for name in ('latest.zip','mjx_run.json','progress.json','curriculum.json','league_game.json'):
             p=path/name
             if p.exists():z.write(p,path.name+'/'+name)

@@ -36,7 +36,7 @@ def main():
   e=SkillsEnv('movement',settings);policy=PPO('MlpPolicy',e,n_steps=2,batch_size=4,n_epochs=1,device='cpu',policy_kwargs={'net_arch':[8,8]})
   state={'schema':SCHEMA,'mode':'movement','settings':asdict(settings),'curriculum':asdict(curr),'geometry':json.loads(Path(__file__).with_name('plotclock_geometry.json').read_text())}
   Store(src).save(state,{'champion':policy});config=root/'curr.json';config.write_text(json.dumps(asdict(curr)))
-  args=['train_gpu_league.py','--run-dir',str(run),'--mode','league','--num-envs','2','--steps-per-round','4','--match-rallies','2','--rounds','1']
+  args=['train_gpu_league.py','--run-dir',str(run),'--mode','league','--num-envs','2','--steps-per-round','4','--match-rallies','2','--rounds','1','--no-teach-examples']
   with patch('mjx_movement.MJXMovement',TestWorlds),patch.object(sys,'argv',args+['--initial-run',str(src),'--curriculum',str(config)]):train_gpu_league.main()
   first,_=Store(run).load();assert first['round']==1 and first['last_league']['rankings'] and first['champion_name']==hero(0)
   with patch('mjx_movement.MJXMovement',TestWorlds),patch.object(sys,'argv',args+['--resume']):train_gpu_league.main()

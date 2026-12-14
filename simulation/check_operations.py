@@ -36,5 +36,16 @@ class Tests(unittest.TestCase):
         (self.run/'service.json').write_text('{"unit":"airhockey-league.service"}')
         with patch.object(op,'command',return_value='/other/run'):
             with self.assertRaisesRegex(ValueError,'another run'):op.action(self.c,'stop',{'name':'example'})
+    @patch.object(op.sys,'platform','linux')
+    def test_prefix_matching_run_not_stopped(self):
+        (self.run/'service.json').write_text('{"unit":"airhockey-league.service"}')
+        with patch.object(op,'command',return_value=f'{{ argv[]=/python --run-dir {self.run}-old --resume ; }}'):
+            with self.assertRaisesRegex(ValueError,'another run'):op.action(self.c,'stop',{'name':'example'})
+    @patch.object(op.sys,'platform','linux')
+    def test_exact_run_stopped(self):
+        (self.run/'service.json').write_text('{"unit":"airhockey-league.service"}')
+        with patch.object(op,'command',side_effect=[f'{{ argv[]=/python --run-dir {self.run} --resume ; }}','Stopped']) as call:
+            self.assertEqual(op.action(self.c,'stop',{'name':'example'})['message'],'Stopped')
+            self.assertEqual(call.call_count,2)
 
 if __name__=='__main__':unittest.main()

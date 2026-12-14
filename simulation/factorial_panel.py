@@ -4,10 +4,15 @@ from pathlib import Path
 from factorial_training import create,validate,DEFAULT_FACTORS
 from latest_model import remember
 
-def path(c,name):return c.root/'experiments'/c.path(name).name
+def path(c,name):
+ study=c.root/'experiments'/c.path(name).name
+ if study.resolve().parent!=(c.root/'experiments').resolve() or (c.root/'experiments').is_symlink():raise ValueError('Study must be inside the experiments folder')
+ return study
 
 def read(p,default):
- try:return json.loads(p.read_text())
+ try:
+  value=json.loads(p.read_text())
+  return value if not isinstance(default,dict) or isinstance(value,dict) else default
  except (OSError,ValueError):return default
 
 def tail(p):
@@ -34,7 +39,11 @@ def action(c,action,data):
    source=study/job['id'];name=(study.name[:55]+'-'+job['id']);dest=c.path(name)
    if dest.exists():raise ValueError('This model is already copied to training runs')
    from train_skills import Store
-   _,snapshot=Store(source).load();dest.mkdir();shutil.copytree(snapshot,dest/snapshot.name);shutil.copy2(source/'CURRENT.json',dest/'CURRENT.json');remember(c.root,name)
+   dest.mkdir()
+   try:c.copy_snapshot(source,dest)
+   except Exception:
+    shutil.rmtree(dest);raise
+   remember(c.root,name)
    return {'ok':True,'name':name}
   if action!='start':raise ValueError('Unknown experiment action')
   if c.process is not None and c.process.poll() is None:raise ValueError('Stop existing training or experiment before starting another')

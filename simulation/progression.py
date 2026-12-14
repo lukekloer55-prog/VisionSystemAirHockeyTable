@@ -118,7 +118,9 @@ def proposal(analysis, weights, rejected):
         k=item['field']
         if k not in ADAPT:continue
         old=weights.get(k,getattr(Curriculum(),k));lo,hi=ADAPT[k]
-        new=round(min(hi,max(lo,old*min(1.2,item.get('factor',1.2)),item.get('minimum',0))),5)
+        if not lo<=old<=hi:continue
+        # A recommendation's minimum cannot bypass the advertised 20% bound.
+        new=round(min(hi,old*1.2,max(lo,old*min(1.2,item.get('factor',1.2)),item.get('minimum',0))),5)
         identity=f'{k}:{new}'
         if new<=old or identity in rejected:continue
         return {'field':k,'old':old,'new':new,'id':identity,'reason':item['reason']}

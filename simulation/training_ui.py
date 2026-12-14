@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -37,6 +38,8 @@ class TrainingController:
   if path.resolve().parent!=self.root:raise ValueError('Run must be directly inside the runs folder')
   return path
  def running(self,path):
+  if path==self.root/'experiments' and path.is_dir() and not (path/'CURRENT.json').exists():
+   return any(self.running(p.parent) for p in path.glob('*/study.json') if not p.parent.is_symlink())
   if self.process is not None and self.process.poll() is None and self.owned_run==path:return True
   for lock in (path/'trainer.lock',path.with_name('.'+path.name+'.supervisor.lock')):
    if lock.exists():
@@ -49,6 +52,18 @@ class TrainingController:
    try:return Store(path).load()
    except FileNotFoundError:time.sleep(.02)
   raise ValueError('No complete checkpoint yet')
+ def copy_snapshot(self,path,destination):
+  """Copy one committed generation; never reread CURRENT after choosing it."""
+  destination=Path(destination)
+  for attempt in range(3):
+   state,folder=self.snapshot(path);target=destination/folder.name
+   try:
+    shutil.copytree(folder,target)
+    atomic_json(destination/'CURRENT.json',{'snapshot':folder.name})
+    return state
+   except FileNotFoundError:
+    if target.exists():shutil.rmtree(target)
+    if attempt==2:raise
  def state(self):
   with self.lock:
    runs=[];model_sources=[]
@@ -58,7 +73,7 @@ class TrainingController:
     if (path/'mjx_run.json').exists():
      try:
       from model_source import load_source
-      source,model=load_source(path)
+      source,model=load_source(path,warn=False)
       model_sources.append({'name':path.name,'display_name':path.name+' (GPU/CPU model - new CPU run)','checkpoint':model.name})
      except (ValueError,KeyError,OSError):pass
      continue
@@ -85,8 +100,13 @@ class TrainingController:
   log=path.with_name(path.name+'.trainer.log')
   with process.stdout:
    for line in iter(process.stdout.readline,b''):
-    if log.exists() and log.stat().st_size>10_000_000:os.replace(log,log.with_suffix('.previous.log'))
-    with log.open('ab') as stream:stream.write(line)
+    try:
+     if log.exists() and log.stat().st_size>10_000_000:os.replace(log,log.with_suffix('.previous.log'))
+     with log.open('ab') as stream:stream.write(line)
+    except OSError:
+     # Keep draining stdout during a disk fault; an abandoned pipe can block
+     # the trainer before it can report/save its actual error.
+     pass
  def start(self,data):
   with self.lock:
    name=data['name'];path=self.path(name);mode=data['mode']
@@ -217,6 +237,7 @@ class Dashboard:
     route=urlsplit(self.path)
     try:
      if route.path=='/':return self.send(200,Path(__file__).with_name('training_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
+     if route.path=='/panel_requests.js':return self.send(200,Path(__file__).with_name('panel_requests.js').read_text(encoding='utf-8'),'text/javascript; charset=utf-8')
      if route.path=='/experiments':return self.send(200,Path(__file__).with_name('factorial_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
      if route.path=='/progression':return self.send(200,Path(__file__).with_name('progression_panel.html').read_text(encoding='utf-8').replace('__TOKEN__',dashboard.token),'text/html; charset=utf-8')
      if route.path=='/api/progression/state':return self.send(200,progression_panel.state(controller))

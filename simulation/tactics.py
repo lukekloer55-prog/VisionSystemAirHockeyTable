@@ -127,11 +127,31 @@ def puck_path(position,velocity,horizon=1.5):
     return np.array(points),np.array(times)
 
 
-def interception(points,times,paddle,paddle_radius,approach_speed,reachable):
-    """Earliest sampled own-half interception reachable before puck arrival."""
+def interception(points,times,paddle,paddle_radius,approach_speed,reachable,approach_acceleration=None):
+    """Refined earliest reachable contact; avoid jumps between nine coarse bins."""
     for a,b,ta,tb in zip(points,points[1:],times,times[1:]):
-        for fraction in np.linspace(0,1,9):
-            t=float(ta+(tb-ta)*fraction);q=a+fraction*(b-a)
-            if t<.04 or not (-LENGTH/2+paddle_radius<q[1]<-paddle_radius) or abs(q[0])>=WIDTH/2-paddle_radius:continue
-            if np.linalg.norm(q-paddle)<=approach_speed*t+paddle_radius and reachable(q):return q.copy(),t
+        fractions=np.linspace(0,1,81);tt=ta+(tb-ta)*fractions;qq=a+fractions[:,None]*(b-a)
+        # Leave room to brake and absorb contact; an interception a few mm
+        # from a rail is not a robust defensive target despite point reachability.
+        inset=paddle_radius+.04
+        eligible=(tt>=.04)&(qq[:,1]>-LENGTH/2+inset)&(qq[:,1]<-paddle_radius)&(abs(qq[:,0])<WIDTH/2-inset)
+        distances=np.maximum(0.,np.linalg.norm(qq-paddle,axis=1)-paddle_radius)
+        def travel_time(distance):
+            if approach_acceleration is None:return distance/approach_speed
+            # Match the rest-to-rest guidance timing instead of assuming the
+            # paddle starts at full speed. A slower curriculum cannot borrow
+            # the old 1 m/s reach estimate to select impossible early contacts.
+            return np.maximum(2*distance/approach_speed,np.sqrt(6*distance/approach_acceleration))
+        eligible &= travel_time(distances)<=tt
+        def valid(f):
+            t=ta+(tb-ta)*f;q=a+f*(b-a)
+            return t>=.04 and -LENGTH/2+inset<q[1]<-paddle_radius and abs(q[0])<WIDTH/2-inset and travel_time(max(0.,np.linalg.norm(q-paddle)-paddle_radius))<=t and reachable(q)
+        for i in np.flatnonzero(eligible):
+            if not reachable(qq[i]):continue
+            lo=fractions[max(0,i-1)];hi=fractions[i]
+            for _ in range(8):
+                mid=(lo+hi)/2
+                if valid(mid):hi=mid
+                else:lo=mid
+            return a+hi*(b-a),float(ta+(tb-ta)*hi)
     return None,None

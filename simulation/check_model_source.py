@@ -32,7 +32,7 @@ def main():
   import train_skills
   old=sys.argv
   try:
-   sys.argv=command[2:]+['--rounds','1','--steps-per-round','8','--checkpoint-steps','8']
+   sys.argv=command[2:]+['--rounds','1','--steps-per-round','8','--checkpoint-steps','8','--no-teach-examples']
    train_skills.main()
   finally:sys.argv=old
   result,folder=Store(root/'cpu-next').load();assert result['round']==1 and result['total_steps']>=8

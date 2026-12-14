@@ -5,18 +5,26 @@ from progression import DEFAULTS,validate_config,plan
 from factorial_panel import read,tail
 
 def state(c):
-    rows=[]
+    rows=[];errors=[]
     for manifest in sorted(c.root.glob('*/progression.json')):
         p=manifest.parent
         if p.is_symlink():continue
-        c.path(p.name)
-        row={'name':p.name,'config':validate_config(read(manifest,{})['config']),'running':c.running(p),
+        try:
+            c.path(p.name)
+            saved=read(manifest,{})
+            if not isinstance(saved.get('config'),dict):raise ValueError('Missing or invalid configuration')
+            config=validate_config(saved['config'])
+        except (ValueError,KeyError,TypeError) as error:
+            # One interrupted/corrupt manifest must not hide every healthy run.
+            errors.append(f'{p.name}: cannot read progression manifest ({error})')
+            continue
+        row={'name':p.name,'config':config,'running':c.running(p),
              'checkpoint':(p/'CURRENT.json').exists(),'status':read(p/'progression_status.json',{}),
              'supervisor':read(p/'supervisor_status.json',{}),
              'log':tail(p/'worker.log') if (p/'worker.log').exists() else tail(p.with_name(p.name+'.trainer.log')),'selfplay_log':tail(p/'selfplay.log')}
         if c.owned_run==p and c.process is not None:row['exit_code']=c.process.poll()
         rows.append(row)
-    return {'runs':rows,'defaults':DEFAULTS,'stages':plan()}
+    return {'runs':rows,'defaults':DEFAULTS,'stages':plan(),'errors':errors}
 
 def action(c,kind,data):
     with c.lock:
@@ -30,6 +38,8 @@ def action(c,kind,data):
                 (child/('STOP' if kind=='stop' else 'SAVE')).touch()
             return {'message':'Stop/save requested. Wait for the trainer to finish saving.'}
         if kind=='example':
+            c.viewers=[p for p in c.viewers if p.poll() is None]
+            if c.viewers:raise ValueError('Close the existing viewer before opening another')
             files=sorted(p for p in (run/'demonstrations').glob('*.npz') if not p.is_symlink())
             if not files:raise ValueError('No verified successful demonstration has been saved yet')
             status=read(run/'progression_status.json',{})
@@ -41,15 +51,20 @@ def action(c,kind,data):
             return {'message':'Opening a recorded successful demonstration. This is the teacher example, not the current learned policy.'}
         if kind=='replay':
             if not (run/'CURRENT.json').exists():raise ValueError('Wait for the first checkpoint')
+            c.viewers=[p for p in c.viewers if p.poll() is None]
+            if c.viewers:raise ValueError('Close the existing viewer before opening another')
             # Freeze the selected stage for this viewer; its MuJoCo model cannot change shape mid-run.
             import tempfile,shutil
-            folder=Path(tempfile.mkdtemp(prefix='airhockey-replay-'));_,snapshot=c.snapshot(run)
-            shutil.copytree(snapshot,folder/snapshot.name);shutil.copy2(run/'CURRENT.json',folder/'CURRENT.json')
-            options={'cwd':c.code,'creationflags':subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0}
-            process=subprocess.Popen([sys.executable,str(c.code/'watch_skills.py'),'--run-dir',str(folder)],**options)
+            folder=Path(tempfile.mkdtemp(prefix='airhockey-replay-'))
+            try:
+                c.copy_snapshot(run,folder)
+                options={'cwd':c.code,'creationflags':subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0}
+                process=subprocess.Popen([sys.executable,str(c.code/'watch_skills.py'),'--run-dir',str(folder)],**options)
+            except Exception:
+                shutil.rmtree(folder);raise
             c.viewers.append(process)
             def cleanup():
-                process.wait();shutil.rmtree(folder)
+                process.wait();shutil.rmtree(folder,ignore_errors=True)
             threading.Thread(target=cleanup,daemon=True).start()
             return {'message':'Opening a frozen checkpoint replay on this PC. Close and reopen to see later progress.'}
         if kind!='start':raise ValueError('Unknown progression action')

@@ -1,0 +1,575 @@
+{
+  "date": "2026-12-14",
+  "teacher_scope": "16 deterministic collection attempts per stage; these are teacher outcomes, not trained-policy success rates. First four unchanged movement stages reused from the same audit. Failed examples are excluded.",
+  "stages": [
+    {
+      "stage": "nearby",
+      "attempts": 16,
+      "accepted": 16,
+      "rejected": {},
+      "samples": 1188,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "wider",
+      "attempts": 16,
+      "accepted": 16,
+      "rejected": {},
+      "samples": 1304,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "approach",
+      "attempts": 16,
+      "accepted": 16,
+      "rejected": {},
+      "samples": 1288,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "moving_approach",
+      "attempts": 16,
+      "accepted": 16,
+      "rejected": {},
+      "samples": 1363,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "defense_slow",
+      "attempts": 16,
+      "accepted": 14,
+      "rejected": {
+        "arm_failure": 2
+      },
+      "samples": 1007,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "defense_fast",
+      "attempts": 16,
+      "accepted": 12,
+      "rejected": {
+        "goal": 3,
+        "arm_failure": 1
+      },
+      "samples": 669,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "contact",
+      "attempts": 16,
+      "accepted": 5,
+      "rejected": {
+        "hit_complete": 11
+      },
+      "samples": 508,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "contact_moving",
+      "attempts": 16,
+      "accepted": 3,
+      "rejected": {
+        "arm_failure": 2,
+        "hit_complete": 8,
+        "timeout": 3
+      },
+      "samples": 348,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "straight",
+      "attempts": 16,
+      "accepted": 4,
+      "rejected": {
+        "goal": 1,
+        "timeout": 2,
+        "arm_failure": 9
+      },
+      "samples": 1038,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "straight_moving",
+      "attempts": 16,
+      "accepted": 1,
+      "rejected": {
+        "arm_failure": 6,
+        "timeout": 9
+      },
+      "samples": 340,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "bank",
+      "attempts": 16,
+      "accepted": 5,
+      "rejected": {
+        "goal": 4,
+        "arm_failure": 2,
+        "timeout": 5
+      },
+      "samples": 1300,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "bank_moving",
+      "attempts": 16,
+      "accepted": 1,
+      "rejected": {
+        "arm_failure": 3,
+        "timeout": 12
+      },
+      "samples": 279,
+      "accepted_example_replayed": true
+    },
+    {
+      "stage": "control_return",
+      "attempts": 16,
+      "accepted": 1,
+      "rejected": {
+        "timeout": 10,
+        "arm_failure": 5
+      },
+      "samples": 303,
+      "accepted_example_replayed": true
+    }
+  ],
+  "fresh_nearby_learning": [
+    {
+      "seed": 43,
+      "before": {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 14000000,
+        "success_rate": 0.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 0.0,
+        "successful_time_fraction": 1.0,
+        "outcomes": {
+          "timeout": 32
+        },
+        "timeout_reasons": {
+          "never_reached_target": 31,
+          "reached_but_too_fast": 1
+        },
+        "mean_closest_distance_m": 0.10823354629206022,
+        "mean_final_distance_m": 0.19214073992883712
+      },
+      "after": {
+        "stage": 0,
+        "episodes": 64,
+        "seed": 14000000,
+        "success_rate": 0.9375,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 2.0,
+        "successful_time_fraction": 0.2715333333333253,
+        "outcomes": {
+          "target_reached": 60,
+          "timeout": 4
+        },
+        "timeout_reasons": {
+          "never_reached_target": 2,
+          "did_not_hold_position": 2
+        },
+        "mean_closest_distance_m": 0.00408977833875768,
+        "mean_final_distance_m": 0.008372689386544388
+      },
+      "readiness_passed": true,
+      "readiness_checks": [
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 20000000,
+            "success_rate": 1.0,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.0,
+            "successful_time_fraction": 0.27862499999999135,
+            "outcomes": {
+              "target_reached": 32
+            },
+            "timeout_reasons": {},
+            "mean_closest_distance_m": 0.0035273651153749116,
+            "mean_final_distance_m": 0.007653821302371697
+          },
+          "retention": [],
+          "reasons": []
+        },
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 20001000,
+            "success_rate": 0.9375,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.0,
+            "successful_time_fraction": 0.2859999999999905,
+            "outcomes": {
+              "target_reached": 30,
+              "timeout": 2
+            },
+            "timeout_reasons": {
+              "never_reached_target": 2
+            },
+            "mean_closest_distance_m": 0.004238354149446852,
+            "mean_final_distance_m": 0.008619936864909378
+          },
+          "retention": [],
+          "reasons": []
+        },
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 20002000,
+            "success_rate": 0.96875,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.0,
+            "successful_time_fraction": 0.2823225806451522,
+            "outcomes": {
+              "target_reached": 31,
+              "timeout": 1
+            },
+            "timeout_reasons": {
+              "never_reached_target": 1
+            },
+            "mean_closest_distance_m": 0.003778630905513993,
+            "mean_final_distance_m": 0.008733900853450377
+          },
+          "retention": [],
+          "reasons": []
+        },
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 64,
+            "seed": 20003000,
+            "success_rate": 1.0,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.0,
+            "successful_time_fraction": 0.2686874999999923,
+            "outcomes": {
+              "target_reached": 64
+            },
+            "timeout_reasons": {},
+            "mean_closest_distance_m": 0.0033243504003074844,
+            "mean_final_distance_m": 0.008042412382374686
+          },
+          "retention": [],
+          "reasons": []
+        }
+      ]
+    },
+    {
+      "seed": 44,
+      "before": {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 14000000,
+        "success_rate": 0.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 0.0,
+        "successful_time_fraction": 1.0,
+        "outcomes": {
+          "timeout": 32
+        },
+        "timeout_reasons": {
+          "never_reached_target": 31,
+          "reached_but_too_fast": 1
+        },
+        "mean_closest_distance_m": 0.10825842067146674,
+        "mean_final_distance_m": 0.19616236277947083
+      },
+      "after": {
+        "stage": 0,
+        "episodes": 64,
+        "seed": 14000000,
+        "success_rate": 0.984375,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 1.0,
+        "successful_time_fraction": 0.284190476190467,
+        "outcomes": {
+          "target_reached": 63,
+          "timeout": 1
+        },
+        "timeout_reasons": {
+          "did_not_hold_position": 1
+        },
+        "mean_closest_distance_m": 0.003273538564022056,
+        "mean_final_distance_m": 0.007409203798626869
+      },
+      "readiness_passed": false,
+      "readiness_checks": [
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 20000000,
+            "success_rate": 1.0,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.0,
+            "successful_time_fraction": 0.29424999999998974,
+            "outcomes": {
+              "target_reached": 32
+            },
+            "timeout_reasons": {},
+            "mean_closest_distance_m": 0.0029199399910830766,
+            "mean_final_distance_m": 0.007146995391047387
+          },
+          "retention": [],
+          "reasons": []
+        },
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 20001000,
+            "success_rate": 0.9375,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 1.9000000000000021,
+            "successful_time_fraction": 0.2774666666666582,
+            "outcomes": {
+              "target_reached": 30,
+              "timeout": 2
+            },
+            "timeout_reasons": {
+              "did_not_hold_position": 2
+            },
+            "mean_closest_distance_m": 0.003226882605723608,
+            "mean_final_distance_m": 0.008711690575823126
+          },
+          "retention": [],
+          "reasons": []
+        },
+        {
+          "result": {
+            "stage": 0,
+            "episodes": 32,
+            "seed": 20002000,
+            "success_rate": 0.9375,
+            "failure_rate": 0.0,
+            "guard_fraction": 0.0,
+            "overshoot_p90": 2.900000000000002,
+            "successful_time_fraction": 0.27186666666665876,
+            "outcomes": {
+              "target_reached": 30,
+              "timeout": 2
+            },
+            "timeout_reasons": {
+              "did_not_hold_position": 2
+            },
+            "mean_closest_distance_m": 0.002997770777695939,
+            "mean_final_distance_m": 0.008444247072843318
+          },
+          "retention": [],
+          "reasons": [
+            "Repeated overshoot: 90th percentile exceeds two crossings"
+          ]
+        }
+      ]
+    }
+  ],
+  "seed42_readiness": {
+    "passed": true,
+    "checks": [
+      {
+        "result": {
+          "stage": 0,
+          "episodes": 32,
+          "seed": 20000000,
+          "success_rate": 1.0,
+          "failure_rate": 0.0,
+          "guard_fraction": 0.0,
+          "overshoot_p90": 2.0,
+          "successful_time_fraction": 0.2859999999999906,
+          "outcomes": {
+            "target_reached": 32
+          },
+          "timeout_reasons": {},
+          "mean_closest_distance_m": 0.0023055656807917813,
+          "mean_final_distance_m": 0.006495319454706653
+        },
+        "retention": [],
+        "reasons": []
+      },
+      {
+        "result": {
+          "stage": 0,
+          "episodes": 32,
+          "seed": 20001000,
+          "success_rate": 1.0,
+          "failure_rate": 0.0,
+          "guard_fraction": 0.0,
+          "overshoot_p90": 2.0,
+          "successful_time_fraction": 0.2856249999999907,
+          "outcomes": {
+            "target_reached": 32
+          },
+          "timeout_reasons": {},
+          "mean_closest_distance_m": 0.0025770322266632823,
+          "mean_final_distance_m": 0.007789769885749656
+        },
+        "retention": [],
+        "reasons": []
+      },
+      {
+        "result": {
+          "stage": 0,
+          "episodes": 32,
+          "seed": 20002000,
+          "success_rate": 1.0,
+          "failure_rate": 0.0,
+          "guard_fraction": 0.0,
+          "overshoot_p90": 2.0,
+          "successful_time_fraction": 0.29387499999998973,
+          "outcomes": {
+            "target_reached": 32
+          },
+          "timeout_reasons": {},
+          "mean_closest_distance_m": 0.0026444937882669148,
+          "mean_final_distance_m": 0.005928186758686445
+        },
+        "retention": [],
+        "reasons": []
+      },
+      {
+        "result": {
+          "stage": 0,
+          "episodes": 64,
+          "seed": 20003000,
+          "success_rate": 1.0,
+          "failure_rate": 0.0,
+          "guard_fraction": 0.0,
+          "overshoot_p90": 2.0,
+          "successful_time_fraction": 0.26812499999999256,
+          "outcomes": {
+            "target_reached": 64
+          },
+          "timeout_reasons": {},
+          "mean_closest_distance_m": 0.0027686480928058614,
+          "mean_final_distance_m": 0.007686234899524548
+        },
+        "retention": [],
+        "reasons": []
+      }
+    ],
+    "seconds": 38.5,
+    "policy": "work/all-skill-audit/learned-nearby.zip",
+    "settings": {
+      "paddle_diameter_m": 0.1,
+      "paddle_mass_kg": 0.15,
+      "link_mass_kg": 0.4,
+      "puck_mass_kg": 0.02,
+      "min_puck_speed_m_s": 0.6,
+      "max_puck_speed_m_s": 0.9,
+      "spawn_half_width_m": 0.12,
+      "spawn_center_x_m": 0.16,
+      "episode_seconds": 15.0,
+      "control_dt": 0.02,
+      "target_slew_rad_s": 8.0,
+      "motor_torque_nm": 2.39,
+      "motor_power_w": 750.0,
+      "motor_rated_rpm": 3000.0,
+      "servo_kp": 25.0,
+      "servo_kd": 0.4,
+      "action_angle_rad": 3.141592653589793,
+      "gamma": 0.99,
+      "behind_paddle_penalty_per_second": 2.0,
+      "goal_reward": 30.0,
+      "conceded_goal_penalty": 30.0,
+      "center_line_reward": 3.0,
+      "useful_contact_reward": 0.5,
+      "defensive_save_reward": 1.0,
+      "bank_goal_bonus": 3.0,
+      "chase_weight": 2.0,
+      "timeout_penalty": 5.0,
+      "failure_penalty": 40.0,
+      "time_penalty_per_second": 0.05,
+      "effort_penalty_per_second": 0.05,
+      "event_bonus_budget": 8.0,
+      "contact_cooldown_seconds": 0.25
+    }
+  },
+  "ppo_regression": [
+    {
+      "ppo_steps": 0,
+      "seconds": 0.0,
+      "evaluation": {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 15000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 2.0,
+        "successful_time_fraction": 0.2798749999999913,
+        "outcomes": {
+          "target_reached": 32
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.0026069366593344297,
+        "mean_final_distance_m": 0.006762265682047691
+      }
+    },
+    {
+      "ppo_steps": 8192,
+      "seconds": 29.438138700003037,
+      "evaluation": {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 15000000,
+        "success_rate": 1.0,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 0.0,
+        "successful_time_fraction": 0.24599999999999425,
+        "outcomes": {
+          "target_reached": 32
+        },
+        "timeout_reasons": {},
+        "mean_closest_distance_m": 0.007558321610435358,
+        "mean_final_distance_m": 0.007840648063206829
+      }
+    },
+    {
+      "ppo_steps": 16384,
+      "seconds": 29.218613800010644,
+      "evaluation": {
+        "stage": 0,
+        "episodes": 32,
+        "seed": 15000000,
+        "success_rate": 0.75,
+        "failure_rate": 0.0,
+        "guard_fraction": 0.0,
+        "overshoot_p90": 1.0,
+        "successful_time_fraction": 0.5766666666666498,
+        "outcomes": {
+          "target_reached": 24,
+          "timeout": 8
+        },
+        "timeout_reasons": {
+          "did_not_hold_position": 3,
+          "never_reached_target": 5
+        },
+        "mean_closest_distance_m": 0.01149433162030114,
+        "mean_final_distance_m": 0.012764366806421266
+      }
+    }
+  ],
+  "limitations": [
+    "No complete progression-to-self-play run demonstrated",
+    "No CUDA execution on the target GPU",
+    "No real motors or live-camera calibration validated"
+  ]
+}
