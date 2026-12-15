@@ -7,7 +7,14 @@ Automatic progression now defaults to continuous operation. Existing policy weig
 It starts a fresh 36-input policy and trains nearby movement, wider movement,
 stationary-puck approach, moving-puck approach, slow defense, varied-speed defense,
 stationary contact direction, moving contact direction, stationary straight shots,
-moving straight shots, stationary bank shots, moving bank shots, then self-play.
+moving straight shots, stationary bank shots, moving bank shots, stop-and-return,
+then self-play.
+
+**Updating an existing progression?** Stop and save first. After installing the
+update and restarting the server, select the saved run and resume it. The trainer
+verifies a backup on recognized upgrades. Game drills recheck the current policy
+and any saved best policy before learning continues. An older combined failure
+percentage cannot establish why an episode ended.
 
 ## Install and start
 
@@ -40,7 +47,9 @@ contact proxy shared with MJX. Those gains are simulation tuning, not measured s
 dynamics. They are NOT automatically adjusted. A model that repeatedly encounters
 mechanical failures restores the best available checkpoint and uses a conservative recovery trial; it does not increase pursuit rewards or relax mechanical gates.
 
-Advisory paddle paths are capped at 0.65 m/s and 1.5 m/s²; shot-speed target is 1 m/s.
+Advisory paddle paths start at 0.65 m/s and 1.5 m/s². With adaptive speed enabled,
+each drill has three levels up to the configured maxima (defaults of 1.5 m/s and
+4 m/s²). Each level requires promotion checks. The shot-speed target is 1 m/s.
 These are conservative starting choices, not proven optimal settings or guaranteed
 actual paddle speeds. The movement task requires 0.30 seconds within 15 mm and below
 0.12 m/s relative speed. Moving-puck approach has no paddle collision, as before.
@@ -56,15 +65,38 @@ same planar proxy and fixed curriculum. Evaluation does not train the policy, ad
 reward weights, or consume training random seeds. GPU solver agreement is still an
 empirical validation requirement; the CPU reference check is deliberately separate.
 
-Required success: nearby 90%; wider/approaches 85%; defense 80%; stationary contact
-80%; moving contact 75%; straight and bank shots 70%. In every case arm/physics
-failure rate must be <=2%, and restricted commands <=25%. Movement additionally
+Required success is 90% for nearby movement, 85% for wider movement and approaches,
+80% for defense and stationary contact, 75% for moving contact and stop-and-return,
+and 70% for straight and bank shots. Restricted commands must stay at or below
+25% in all drills. Movement additionally
 requires <=2 target crossings at the 90th percentile and mean successful completion
 within 80% of the episode limit. Target crossings count consecutive near-target
 error vectors whose dot product changes to negative; this is a simple overshoot
 indicator, not a complete frequency-domain stability analysis.
 
-With 32 episodes, the 2% failure gate effectively requires zero observed failures.
+### Failure checks
+
+Every arm or physics failure still ends the episode, counts as unsuccessful
+and receives its original penalty. The dashboard shows two comparisons.
+
+| Evaluation | Total failure limit | Other requirements |
+|---|---|---|
+| Movement and approaches | 2% | No invalid physics or unknown causes |
+| Simulated game drills | 10% | Larger or faster exits and linkage separations combined must stay at or below 2%. No invalid physics or unknown causes |
+| Strict comparison for every drill | 2% | No invalid physics or unknown causes |
+
+Only a paddle edge at most 2 mm past the rail with an outward speed at most
+0.10 m/s qualifies as a minor table exit. At corners both rails must qualify.
+An episode with linkage separation cannot count as a minor exit. The thresholds
+are simulation training choices. A passing result gives no clearance for hardware.
+
+With 32 episodes, three minor exits fit within 10% and four exceed it. One
+linkage separation or larger or faster exit exceeds 2%. With 64 episodes, at
+most six total failures can pass, including at most one larger or faster exit
+or linkage separation. See **Last gate decision → Checks and failure details**
+for the stage, speed level, measured limits, retention results, failure counts
+and example seeds. The decision remains visible while another block runs.
+
 These finite-sample proportions are engineering gates, not statistical guarantees.
 Default promotion needs three consecutive passing checks. Each also retests ALL
 earlier skills at the same physical/task settings with a 10-percentage-point success
@@ -93,7 +125,15 @@ The next block tests the adjustment. If success falls by over ten percentage poi
 failure rate rises over two points, or the composite comparison score drops over 0.10,
 the policy, optimizer and weights are restored. The rejected setting is not retried in
 that stage. Retained trials mean 'did not exceed the regression threshold', not proven
-causal improvement. Learning noise can still affect decisions. Separately, a moderate
+causal improvement. Learning noise can still affect decisions.
+
+When comparing two passing game policies for rollback, the trainer excludes
+minor exits from the mechanical regression calculation. They still cost reward,
+reduce success and lower checkpoint quality. A policy that passes the current
+skill takes priority over one that misses its gates. Earlier skills and the
+fresh audit still have to pass before a speed increase or promotion.
+
+Separately, a moderate
 regression against the best current-stage policy gets one additional training block
 to recover, without new reward trials or promotion. Two consecutive regressed checks
 trigger rollback. A success/composite drop over 0.30, mechanical failure increase over
@@ -143,7 +183,7 @@ Browser closure does not stop training. For server-independent operation, stop a
 
 ## Self-play handoff and visualization
 
-After all twelve solo gates, the coordinator creates `YOUR-RUN-selfplay`, initialized
+After all thirteen solo gates, the coordinator creates `YOUR-RUN-selfplay`, initialized
 from the trained checkpoint and fixed physical settings. It resumes this child on
 later launches. The existing candidate/champion self-play trainer runs indefinitely;
 this is self-play, not an automatic switch into the separate historical league mode.

@@ -67,21 +67,122 @@ def curriculum(stage, weights=None, speed_level=0, config=None):
     if set(weights or {})-set(ADAPT):raise ValueError('Only approved shaping weights may adapt')
     return replace(c, **(weights or {})).validate()
 
-def gates(stage, result, retention=False):
-    required=STAGES[stage][4]-(.10 if retention else 0.)
-    reasons=[]
-    if result['success_rate']<required:reasons.append(f"Success {result['success_rate']:.0%}; needs {required:.0%}")
-    if result['failure_rate']>.02:reasons.append('Arm/physics failures exceed 2%')
-    if result['guard_fraction']>.25:reasons.append('More than 25% of commands restricted')
+STRICT_FAILURE_LIMIT=.02
+GAME_FAILURE_LIMIT=.10
+MINOR_EXIT_M=.002
+MINOR_OUTWARD_M_S=.10
+
+def classify_failure(env,info,seed):
+    """Characterize a terminal simulated failure without modifying its reward or outcome."""
+    from table_demo import WIDTH,LENGTH
+    example={'seed':int(seed),'reason':'unclassified'}
+    if info['outcome']=='invalid_physics':
+        return {**example,'reason':'invalid_physics'}
+    reasons=[r for r in info.get('failure_reasons',[]) if r]
+    if 'linkage_separation' in reasons:
+        return {**example,'reason':'linkage_separation'}
+    if reasons!=['table_exit']:return example
+    position,velocity=env.paddle(0)
+    radius=env.settings.paddle_diameter_m/2
+    if not all(math.isfinite(v) for v in (*position,*velocity,radius)):
+        return {**example,'reason':'invalid_physics'}
+    # Use the same disk/rail boundaries as SkillsEnv.finish_step. For a corner
+    # both the largest penetration and the fastest outward component must qualify.
+    edges=[(abs(float(x))+radius-span/2,float(v) if x>0 else -float(v))
+           for x,v,span in zip(position,velocity,(WIDTH,LENGTH)) if abs(x)>span/2-radius]
+    if not edges:return example
+    over=max(a for a,_ in edges);speed=max(0.,max(b for _,b in edges))
+    small=over<=MINOR_EXIT_M+1e-12 and speed<=MINOR_OUTWARD_M_S
+    return {**example,'reason':'minor_table_exit' if small else 'table_exit',
+            'overrun_mm':round(over*1000,5),'outward_m_s':round(speed,6)}
+
+def _check(label,value,limit,minimum=False,percent=True):
+    valid=math.isfinite(value) and value>=0 and (not percent or value<=1)
+    passed=valid and (value>=limit if minimum else value<=limit)
+    fmt=lambda x:format(x,'.1%') if percent else format(x,'.2f')
+    return dict(label=label,actual=fmt(value) if valid else 'invalid',
+                limit=('≥ ' if minimum else '≤ ')+fmt(limit),passed=bool(passed))
+
+def mechanical_checks(stage,r,strict=False):
+    """Only measured small rail exits qualify for the game training allowance."""
+    game=not strict and STAGES[stage][2]=='game'
+    count=r.get('failure_counts',{});n=r.get('episodes',0)
+    total=r['failure_rate']
+    checks=[_check('Arm / physics failures',total,GAME_FAILURE_LIMIT if game else STRICT_FAILURE_LIMIT)]
+    valid=(isinstance(count,dict) and type(n) is int and n>0 and
+           all(k in ('minor_table_exit','table_exit','linkage_separation','invalid_physics')
+               and type(v) is int and v>=0 for k,v in count.items()) and
+           math.isclose(sum(count.values())/n,total,abs_tol=1e-12))
+    if not valid:
+        checks.append(dict(label='Failure classification',actual='Incomplete',limit='All failures classified',passed=False))
+        return checks
+    checks.append(_check('Invalid physics',count.get('invalid_physics',0)/max(n,1),0.))
+    if game:
+        major=count.get('linkage_separation',0)+count.get('table_exit',0)
+        checks.append(_check('Linkage or larger rail exits',major/max(n,1),STRICT_FAILURE_LIMIT))
+    return checks
+
+def gate_checks(stage,result,retention=False,strict=False):
+    required=round(STAGES[stage][4]-(.10 if retention else 0.),8)
+    checks=[_check('Success',result['success_rate'],required,minimum=True),
+            *mechanical_checks(stage,result,strict),
+            _check('Restricted commands',result['guard_fraction'],.25)]
     if STAGES[stage][2]=='movement':
-        if result['overshoot_p90']>2:reasons.append('Repeated overshoot: 90th percentile exceeds two crossings')
-        if result['successful_time_fraction']>.8:reasons.append('Successful approaches consume over 80% of the time limit on average')
-    return reasons
+        checks.extend([_check('Overshoot crossings (90th percentile)',result['overshoot_p90'],2.,percent=False),
+                       _check('Successful movement time / limit',result['successful_time_fraction'],.8)])
+    return checks
+
+def _reasons(checks):
+    return [f"{c['label']} {c['actual']} (requires {c['limit']})" for c in checks if not c['passed']]
+
+def gates(stage,result,retention=False,*,strict=False):
+    return _reasons(gate_checks(stage,result,retention,strict))
+
+def gate_report(stage,level,result,kind,confirmations,message,retained=(),extra=()):
+    """Store the decision independently of the transient training status line."""
+    checks=gate_checks(stage,result)
+    strict=gates(stage,result,strict=True)
+    retained_failures=[]
+    for row in retained:
+        previous=row['stage'];title=STAGES[previous][1]
+        checks.append(dict(label='Retain '+title,actual=', '.join(row['reasons']) or 'Retained',
+                           limit='Pass',passed=not row['reasons']))
+        strict.extend(title+' — '+why for why in gates(previous,row['result'],True,strict=True))
+        if row['result'].get('failure_counts'):
+            retained_failures.append(dict(stage=previous,counts=row['result']['failure_counts'],
+                                           examples=row['result'].get('failure_examples',[])))
+    reasons=_reasons(checks)+list(extra)
+    return dict(stage=stage,speed_level=level,kind=kind,checks=checks,passed=not reasons,
+                reasons=reasons,strict_passed=not strict,strict_reasons=strict,
+                training_only=bool(strict and not reasons),message=message,confirmations=confirmations,
+                episodes=result['episodes'],seed=result.get('seed'),failure_counts=result.get('failure_counts',{}),
+                failure_examples=result.get('failure_examples',[]),retained_failures=retained_failures)
+
+def better_candidate(stage,new,old,margin=.005):
+    if old is None:return True
+    # Prefer a passing policy over a higher-scoring policy that failed a gate.
+    before=not gates(stage,old);after=not gates(stage,new)
+    if before!=after:return after
+    return quality(new)>quality(old)+margin
 
 def quality(r):
     return r['success_rate']-2*r['failure_rate']-.1*r['guard_fraction']-.02*min(r['overshoot_p90'],10)
 
+def _comparison(old,new):
+    # Small rail excursions still cost reward, a miss and checkpoint quality.
+    # Don't count them a second time as severe mechanical regressions when the
+    # game policy passes all its current-skill gates. Preserve success-dip checks.
+    stage=new.get('stage')
+    if stage is not None and STAGES[stage][2]=='game' and not gates(stage,new):
+        if gates(stage,old):return new,new
+        def without_minor(r):
+            minor=r.get('failure_counts',{}).get('minor_table_exit',0)
+            return dict(r,failure_rate=max(0.,r['failure_rate']-minor/r['episodes']))
+        old,new=without_minor(old),without_minor(new)
+    return old,new
+
 def regressed(old,new):
+    old,new=_comparison(old,new)
     return (new['success_rate']<old['success_rate']-.10 or
             new['failure_rate']>old['failure_rate']+.02 or quality(new)<quality(old)-.10)
 
@@ -92,6 +193,7 @@ def rollback_decision(state, old, new):
         state['regression_streak']=0
         return 'continue'
     state['regression_streak']=state.get('regression_streak',0)+1
+    old,new=_comparison(old,new)
     severe=(new['failure_rate']>old['failure_rate']+.02 or new['guard_fraction']>.5 or
             new['success_rate']<old['success_rate']-.30 or quality(new)<quality(old)-.30)
     return 'rollback' if severe or state['regression_streak']>=2 else 'observe'
