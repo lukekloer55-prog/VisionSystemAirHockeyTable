@@ -1,0 +1,725 @@
+{
+  "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "win32",
+  "source": "%USERPROFILE%\\Documents\\Codex\\2026-11-11\\wit\\outputs\\airhockey-mujoco",
+  "syntax": [
+    {
+      "file": "airhockey_env.py",
+      "passed": true
+    },
+    {
+      "file": "ALL_SKILL_TEACHING_AUDIT.json",
+      "passed": true
+    },
+    {
+      "file": "benchmark_mjx.py",
+      "passed": true
+    },
+    {
+      "file": "benchmark_training.py",
+      "passed": true
+    },
+    {
+      "file": "CACHE_VERIFICATION.json",
+      "passed": true
+    },
+    {
+      "file": "check_center_crossing.py",
+      "passed": true
+    },
+    {
+      "file": "check_complete_curve.py",
+      "passed": true
+    },
+    {
+      "file": "check_consistent_control.py",
+      "passed": true
+    },
+    {
+      "file": "check_continuous_progression.py",
+      "passed": true
+    },
+    {
+      "file": "check_cpu_import.py",
+      "passed": true
+    },
+    {
+      "file": "check_defense_regression.py",
+      "passed": true
+    },
+    {
+      "file": "check_diagnostics_integrity.py",
+      "passed": true
+    },
+    {
+      "file": "check_effective_training.py",
+      "passed": true
+    },
+    {
+      "file": "check_elbow_branch.py",
+      "passed": true
+    },
+    {
+      "file": "check_factorial_training.py",
+      "passed": true
+    },
+    {
+      "file": "check_gpu_game.py",
+      "passed": true
+    },
+    {
+      "file": "check_gpu_league.py",
+      "passed": true
+    },
+    {
+      "file": "check_gpu_panel.py",
+      "passed": true
+    },
+    {
+      "file": "check_guidance.py",
+      "passed": true
+    },
+    {
+      "file": "check_hardware_contract.py",
+      "passed": true
+    },
+    {
+      "file": "check_hybrid.py",
+      "passed": true
+    },
+    {
+      "file": "check_joint_travel.py",
+      "passed": true
+    },
+    {
+      "file": "check_latest_model.py",
+      "passed": true
+    },
+    {
+      "file": "check_league.py",
+      "passed": true
+    },
+    {
+      "file": "check_league_game.py",
+      "passed": true
+    },
+    {
+      "file": "check_mjx_proxy.py",
+      "passed": true
+    },
+    {
+      "file": "check_mjx_training.py",
+      "passed": true
+    },
+    {
+      "file": "check_model_source.py",
+      "passed": true
+    },
+    {
+      "file": "check_movement_demonstrations.py",
+      "passed": true
+    },
+    {
+      "file": "check_movement_learning.py",
+      "passed": true
+    },
+    {
+      "file": "check_movement_targets.py",
+      "passed": true
+    },
+    {
+      "file": "check_movement_trajectory.py",
+      "passed": true
+    },
+    {
+      "file": "check_moving_tracking.py",
+      "passed": true
+    },
+    {
+      "file": "check_operations.py",
+      "passed": true
+    },
+    {
+      "file": "check_parallel.py",
+      "passed": true
+    },
+    {
+      "file": "check_progression.py",
+      "passed": true
+    },
+    {
+      "file": "check_puck_avoidance.py",
+      "passed": true
+    },
+    {
+      "file": "check_release_training.py",
+      "passed": true
+    },
+    {
+      "file": "check_release_ui.py",
+      "passed": true
+    },
+    {
+      "file": "check_skill_demonstrations.py",
+      "passed": true
+    },
+    {
+      "file": "check_skills.py",
+      "passed": true
+    },
+    {
+      "file": "check_solo_drills.py",
+      "passed": true
+    },
+    {
+      "file": "check_solo_training.py",
+      "passed": true
+    },
+    {
+      "file": "check_staged_analysis.py",
+      "passed": true
+    },
+    {
+      "file": "check_tactics.py",
+      "passed": true
+    },
+    {
+      "file": "check_training.py",
+      "passed": true
+    },
+    {
+      "file": "check_training_ui.py",
+      "passed": true
+    },
+    {
+      "file": "check_trajectory_factorial.py",
+      "passed": true
+    },
+    {
+      "file": "check_unattended.py",
+      "passed": true
+    },
+    {
+      "file": "command_guard.py",
+      "passed": true
+    },
+    {
+      "file": "episode_diagnostics.py",
+      "passed": true
+    },
+    {
+      "file": "factorial_example.json",
+      "passed": true
+    },
+    {
+      "file": "factorial_panel.py",
+      "passed": true
+    },
+    {
+      "file": "factorial_training.py",
+      "passed": true
+    },
+    {
+      "file": "gpu_panel.py",
+      "passed": true
+    },
+    {
+      "file": "guided_shots_settings.json",
+      "passed": true
+    },
+    {
+      "file": "hybrid_movement.py",
+      "passed": true
+    },
+    {
+      "file": "joint_travel.py",
+      "passed": true
+    },
+    {
+      "file": "latest_model.py",
+      "passed": true
+    },
+    {
+      "file": "league_game.py",
+      "passed": true
+    },
+    {
+      "file": "league_names.py",
+      "passed": true
+    },
+    {
+      "file": "live_training.py",
+      "passed": true
+    },
+    {
+      "file": "mjx_movement.py",
+      "passed": true
+    },
+    {
+      "file": "model_source.py",
+      "passed": true
+    },
+    {
+      "file": "movement_demonstrations.py",
+      "passed": true
+    },
+    {
+      "file": "MOVEMENT_TEACHING_AUDIT.json",
+      "passed": true
+    },
+    {
+      "file": "operations_panel.py",
+      "passed": true
+    },
+    {
+      "file": "paddle_trajectory.py",
+      "passed": true
+    },
+    {
+      "file": "parallel_training.py",
+      "passed": true
+    },
+    {
+      "file": "performance.py",
+      "passed": true
+    },
+    {
+      "file": "play_policy.py",
+      "passed": true
+    },
+    {
+      "file": "play_sequence.py",
+      "passed": true
+    },
+    {
+      "file": "plotclock_demo.py",
+      "passed": true
+    },
+    {
+      "file": "plotclock_geometry.json",
+      "passed": true
+    },
+    {
+      "file": "policy_compat.py",
+      "passed": true
+    },
+    {
+      "file": "progression.py",
+      "passed": true
+    },
+    {
+      "file": "progression_panel.py",
+      "passed": true
+    },
+    {
+      "file": "progression_supervisor.py",
+      "passed": true
+    },
+    {
+      "file": "puck_avoidance.py",
+      "passed": true
+    },
+    {
+      "file": "pyproject.toml",
+      "passed": true
+    },
+    {
+      "file": "rally_metrics.py",
+      "passed": true
+    },
+    {
+      "file": "RELEASE_BEHAVIORAL_EVIDENCE.json",
+      "passed": true
+    },
+    {
+      "file": "replay_skill_example.py",
+      "passed": true
+    },
+    {
+      "file": "reward_settings.json",
+      "passed": true
+    },
+    {
+      "file": "reward_ui.py",
+      "passed": true
+    },
+    {
+      "file": "servo_nameplate.json",
+      "passed": true
+    },
+    {
+      "file": "servo_profile.py",
+      "passed": true
+    },
+    {
+      "file": "settings_nameplate.json",
+      "passed": true
+    },
+    {
+      "file": "skill_demonstrations.py",
+      "passed": true
+    },
+    {
+      "file": "skill_teacher.py",
+      "passed": true
+    },
+    {
+      "file": "skills_controls.py",
+      "passed": true
+    },
+    {
+      "file": "skills_env.py",
+      "passed": true
+    },
+    {
+      "file": "skills_settings.json",
+      "passed": true
+    },
+    {
+      "file": "table_demo.py",
+      "passed": true
+    },
+    {
+      "file": "tactics.py",
+      "passed": true
+    },
+    {
+      "file": "teach_bootstrap.py",
+      "passed": true
+    },
+    {
+      "file": "train_gpu_league.py",
+      "passed": true
+    },
+    {
+      "file": "train_league.py",
+      "passed": true
+    },
+    {
+      "file": "train_mjx_movement.py",
+      "passed": true
+    },
+    {
+      "file": "train_policy.py",
+      "passed": true
+    },
+    {
+      "file": "train_progression.py",
+      "passed": true
+    },
+    {
+      "file": "train_skills.py",
+      "passed": true
+    },
+    {
+      "file": "training_analysis.py",
+      "passed": true
+    },
+    {
+      "file": "training_callbacks.py",
+      "passed": true
+    },
+    {
+      "file": "training_service.py",
+      "passed": true
+    },
+    {
+      "file": "training_settings.json",
+      "passed": true
+    },
+    {
+      "file": "training_ui.py",
+      "passed": true
+    },
+    {
+      "file": "transfer_profile.py",
+      "passed": true
+    },
+    {
+      "file": "VERIFICATION_CPU.json",
+      "passed": true
+    },
+    {
+      "file": "VERIFICATION_MJX_CPU.json",
+      "passed": true
+    },
+    {
+      "file": "verify_project.py",
+      "passed": true
+    },
+    {
+      "file": "watch_hybrid.py",
+      "passed": true
+    },
+    {
+      "file": "watch_skills.py",
+      "passed": true
+    }
+  ],
+  "unit": {
+    "modules": [
+      "check_center_crossing",
+      "check_complete_curve",
+      "check_consistent_control",
+      "check_continuous_progression",
+      "check_defense_regression",
+      "check_diagnostics_integrity",
+      "check_effective_training",
+      "check_elbow_branch",
+      "check_guidance",
+      "check_hardware_contract",
+      "check_latest_model",
+      "check_league",
+      "check_league_game",
+      "check_movement_demonstrations",
+      "check_movement_targets",
+      "check_movement_trajectory",
+      "check_moving_tracking",
+      "check_operations",
+      "check_progression",
+      "check_puck_avoidance",
+      "check_release_training",
+      "check_release_ui",
+      "check_skill_demonstrations",
+      "check_skills",
+      "check_solo_drills",
+      "check_staged_analysis",
+      "check_tactics",
+      "check_training_ui",
+      "check_trajectory_factorial",
+      "check_unattended"
+    ],
+    "tests": 185,
+    "seconds": 69.73185443878174,
+    "failures": [],
+    "errors": [],
+    "skipped": [],
+    "passed": true
+  },
+  "integration": [
+    {
+      "command": [
+        "table_demo.py",
+        "--check"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "PASS: ten-second physics rollout, finite state, containment and contact.\n",
+      "seconds": 0.7969999999913853
+    },
+    {
+      "command": [
+        "plotclock_demo.py",
+        "--check"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "PASS: 12 s rollout; closure gap 0.0000 mm; max tracking error 2.60 mm; peak torque 0.022 N*m.\n",
+      "seconds": 1.610000000015134
+    },
+    {
+      "command": [
+        "check_training.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "PASS: API/reset, reachable starts, random actions, torque/closure, both goals, escapes, bank goal, continuous rally, repeat hits, bonus cap, center gating, chase/behind rewards and timeout.\n",
+      "seconds": 6.187000000005355
+    },
+    {
+      "command": [
+        "check_joint_travel.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "{\n  \"tested\": 441,\n  \"reachable\": 431,\n  \"outside_link_lengths\": 10,\n  \"largest_base_command_deg\": 115.09709602009262,\n  \"max_static_closure_gap_m\": 1.0053497077208614e-15\n}\nPASS expanded joints, legacy limits, static reach and action migration\n",
+      "seconds": 9.952999999979511
+    },
+    {
+      "command": [
+        "check_mjx_proxy.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "rail proxy difference 0.003607814167602419\npaddle proxy difference 0.002780658309987652\nPASS: CPU planar proxy bounce/contact and closure checks\n",
+      "seconds": 1.3280000000086147
+    },
+    {
+      "command": [
+        "check_parallel.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "PASS: independent workers, curriculum propagation, finite steps, no viewers in headless mode\nPASS: worker processes exited\n",
+      "seconds": 12.046999999991385
+    },
+    {
+      "command": [
+        "check_cpu_import.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "Shared model: GPU=2, CPU=0, total=2. Every world contributes to the same PPO update.\nPASS CPU policy/optimizer import, copied physical settings, continued steps, untouched source, shared checkpoint\nPASS source mode: movement\nShared model: GPU=2, CPU=0, total=2. Every world contributes to the same PPO update.\nPASS CPU policy/optimizer import, copied physical settings, continued steps, untouched source, shared checkpoint\nPASS source mode: selfplay\nShared model: GPU=2, CPU=0, total=2. Every world contributes to the same PPO update.\nPASS CPU policy/optimizer import, copied physical settings, continued steps, untouched source, shared checkpoint\nPASS source mode: league\n",
+      "seconds": 10.375
+    },
+    {
+      "command": [
+        "check_model_source.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "Older observation contract: weights can warm-start, but movement now observes the real puck; retraining is required.\nOlder observation contract: weights can warm-start, but movement now observes the real puck; retraining is required.\nOlder observation contract: weights can warm-start, but movement now observes the real puck; retraining is required.\nCPU simulation workers: 1\nWhole-half target region (metres): [-0.47466875 -0.9279    ] to [ 0.47466875 -0.05      ]\nContinuous movement training: %USERPROFILE%\\AppData\\Local\\Packages\\OpenAI.Codex_2p2nqsd0c76g0\\AC\\#!sandbox.{065e8a75-da12-4308-9bb3-503057b13631}\\Temp\\airhockey-verification-2771tpo1\\tmp5vqj77ib\\cpu-next\nCtrl+C, SIGTERM, closing the viewer, or creating STOP in the run folder saves and stops.\nSnapshots keep the latest three generations. No physical motor commands.\nTraining throughput: 129.0 total steps/s across 1 workers\nSaved round=1 phase=train_a total_steps=8\nStopped. Resume with the same mode/run-dir plus --resume. Remove STOP first if present.\nPASS: GPU source listing, CPU launch, preserved actions, real CPU learning/save, lineage, unchanged source and geometry guard\n",
+      "seconds": 10.562000000005355
+    },
+    {
+      "command": [
+        "check_gpu_panel.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "PASS GPU new/resume command, run discovery, stop/save, reward queue and export\n",
+      "seconds": 1.375
+    },
+    {
+      "command": [
+        "check_gpu_league.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "league: 2 GPU + 0 CPU worlds. Candidates train sequentially; shared experience within each candidate.\nSaved round 1 candidate_0: 4 steps; 36.4 experience/s\nSaved round 1 candidate_1: 4 steps; 51.3 experience/s\nLeague game champion 1 - 0 candidate_0 | first to 7 | rallies 1 | last: goal\nLeague game champion 1 - 1 candidate_0 | first to 7 | rallies 2 | last: goal\nLeague game champion 2 - 1 candidate_0 | first to 7 | rallies 3 | last: goal\nLeague game champion 2 - 2 candidate_0 | first to 7 | rallies 4 | last: goal\nLeague game champion 3 - 2 candidate_0 | first to 7 | rallies 5 | last: goal\nLeague game champion 3 - 3 candidate_0 | first to 7 | rallies 6 | last: goal\nLeague game champion 4 - 3 candidate_0 | first to 7 | rallies 7 | last: goal\nLeague game champion 4 - 4 candidate_0 | first to 7 | rallies 8 | last: goal\nLeague game champion 5 - 4 candidate_0 | first to 7 | rallies 9 | last: goal\nLeague game champion 5 - 5 candidate_0 | first to 7 | rallies 10 | last: goal\nLeague game champion 6 - 5 candidate_0 | first to 7 | rallies 11 | last: goal\nLeague game champion 6 - 6 candidate_0 | first to 7 | rallies 12 | last: goal\nLeague game champion 7 - 6 candidate_0 | first to 7 | rallies 13 | last: goal\nMatch champion [7, 6] candidate_0\nLeague game champion 1 - 0 candidate_1 | first to 7 | rallies 1 | last: goal\nLeague game champion 1 - 1 candidate_1 | first to 7 | rallies 2 | last: goal\nLeague game champion 2 - 1 candidate_1 | first to 7 | rallies 3 | last: goal\nLeague game champion 2 - 2 candidate_1 | first to 7 | rallies 4 | last: goal\nLeague game champion 3 - 2 candidate_1 | first to 7 | rallies 5 | last: goal\nLeague game champion 3 - 3 candidate_1 | first to 7 | rallies 6 | last: goal\nLeague game champion 4 - 3 candidate_1 | first to 7 | rallies 7 | last: goal\nLeague game champion 4 - 4 candidate_1 | first to 7 | rallies 8 | last: goal\nLeague game champion 5 - 4 candidate_1 | first to 7 | rallies 9 | last: goal\nLeague game champion 5 - 5 candidate_1 | first to 7 | rallies 10 | last: goal\nLeague game champion 6 - 5 candidate_1 | first to 7 | rallies 11 | last: goal\nLeague game champion 6 - 6 candidate_1 | first to 7 | rallies 12 | last: goal\nLeague game champion 7 - 6 candidate_1 | first to 7 | rallies 13 | last: goal\nMatch champion [7, 6] candidate_1\nLeague game candidate_0 1 - 0 candidate_1 | first to 7 | rallies 1 | last: goal\nLeague game candidate_0 1 - 1 candidate_1 | first to 7 | rallies 2 | last: goal\nLeague game candidate_0 2 - 1 candidate_1 | first to 7 | rallies 3 | last: goal\nLeague game candidate_0 2 - 2 candidate_1 | first to 7 | rallies 4 | last: goal\nLeague game candidate_0 3 - 2 candidate_1 | first to 7 | rallies 5 | last: goal\nLeague game candidate_0 3 - 3 candidate_1 | first to 7 | rallies 6 | last: goal\nLeague game candidate_0 4 - 3 candidate_1 | first to 7 | rallies 7 | last: goal\nLeague game candidate_0 4 - 4 candidate_1 | first to 7 | rallies 8 | last: goal\nLeague game candidate_0 5 - 4 candidate_1 | first to 7 | rallies 9 | last: goal\nLeague game candidate_0 5 - 5 candidate_1 | first to 7 | rallies 10 | last: goal\nLeague game candidate_0 6 - 5 candidate_1 | first to 7 | rallies 11 | last: goal\nLeague game candidate_0 6 - 6 candidate_1 | first to 7 | rallies 12 | last: goal\nLeague game candidate_0 7 - 6 candidate_1 | first to 7 | rallies 13 | last: goal\nMatch candidate_0 [7, 6] candidate_1\nLeague game champion 1 - 0 history_000000 | first to 7 | rallies 1 | last: goal\nLeague game champion 1 - 1 history_000000 | first to 7 | rallies 2 | last: goal\nLeague game champion 2 - 1 history_000000 | first to 7 | rallies 3 | last: goal\nLeague game champion 2 - 2 history_000000 | first to 7 | rallies 4 | last: goal\nLeague game champion 3 - 2 history_000000 | first to 7 | rallies 5 | last: goal\nLeague game champion 3 - 3 history_000000 | first to 7 | rallies 6 | last: goal\nLeague game champion 4 - 3 history_000000 | first to 7 | rallies 7 | last: goal\nLeague game champion 4 - 4 history_000000 | first to 7 | rallies 8 | last: goal\nLeague game champion 5 - 4 history_000000 | first to 7 | rallies 9 | last: goal\nLeague game champion 5 - 5 history_000000 | first to 7 | rallies 10 | last: goal\nLeague game champion 6 - 5 history_000000 | first to 7 | rallies 11 | last: goal\nLeague game champion 6 - 6 history_000000 | first to 7 | rallies 12 | last: goal\nLeague game champion 7 - 6 history_000000 | first to 7 | rallies 13 | last: goal\nMatch champion [7, 6] history_000000\nLeague game candidate_0 1 - 0 history_000000 | first to 7 | rallies 1 | last: goal\nLeague game candidate_0 1 - 1 history_000000 | first to 7 | rallies 2 | last: goal\nLeague game candidate_0 2 - 1 history_000000 | first to 7 | rallies 3 | last: goal\nLeague game candidate_0 2 - 2 history_000000 | first to 7 | rallies 4 | last: goal\nLeague game candidate_0 3 - 2 history_000000 | first to 7 | rallies 5 | last: goal\nLeague game candidate_0 3 - 3 history_000000 | first to 7 | rallies 6 | last: goal\nLeague game candidate_0 4 - 3 history_000000 | first to 7 | rallies 7 | last: goal\nLeague game candidate_0 4 - 4 history_000000 | first to 7 | rallies 8 | last: goal\nLeague game candidate_0 5 - 4 history_000000 | first to 7 | rallies 9 | last: goal\nLeague game candidate_0 5 - 5 history_000000 | first to 7 | rallies 10 | last: goal\nLeague game candidate_0 6 - 5 history_000000 | first to 7 | rallies 11 | last: goal\nLeague game candidate_0 6 - 6 history_000000 | first to 7 | rallies 12 | last: goal\nLeague game candidate_0 7 - 6 history_000000 | first to 7 | rallies 13 | last: goal\nMatch candidate_0 [7, 6] history_000000\nLeague game candidate_1 1 - 0 history_000000 | first to 7 | rallies 1 | last: goal\nLeague game candidate_1 1 - 1 history_000000 | first to 7 | rallies 2 | last: goal\nLeague game candidate_1 2 - 1 history_000000 | first to 7 | rallies 3 | last: goal\nLeague game candidate_1 2 - 2 history_000000 | first to 7 | rallies 4 | last: goal\nLeague game candidate_1 3 - 2 history_000000 | first to 7 | rallies 5 | last: goal\nLeague game candidate_1 3 - 3 history_000000 | first to 7 | rallies 6 | last: goal\nLeague game candidate_1 4 - 3 history_000000 | first to 7 | rallies 7 | last: goal\nLeague game candidate_1 4 - 4 history_000000 | first to 7 | rallies 8 | last: goal\nLeague game candidate_1 5 - 4 history_000000 | first to 7 | rallies 9 | last: goal\nLeague game candidate_1 5 - 5 history_000000 | first to 7 | rallies 10 | last: goal\nLeague game candidate_1 6 - 5 history_000000 | first to 7 | rallies 11 | last: goal\nLeague game candidate_1 6 - 6 history_000000 | first to 7 | rallies 12 | last: goal\nLeague game candidate_1 7 - 6 history_000000 | first to 7 | rallies 13 | last: goal\nMatch candidate_1 [7, 6] history_000000\nChampion: Julius Caesar | completed round 1\nSaved and stopped. Resume continues the committed phase.\nleague: 2 GPU + 0 CPU worlds. Candidates train sequentially; shared experience within each candidate.\nSaved round 2 candidate_0: 4 steps; 51.3 experience/s\nSaved round 2 candidate_1: 4 steps; 51.3 experience/s\nLeague game champion 1 - 0 candidate_0 | first to 7 | rallies 1 | last: goal\nLeague game champion 1 - 1 candidate_0 | first to 7 | rallies 2 | last: goal\nLeague game champion 2 - 1 candidate_0 | first to 7 | rallies 3 | last: goal\nLeague game champion 2 - 2 candidate_0 | first to 7 | rallies 4 | last: goal\nLeague game champion 3 - 2 candidate_0 | first to 7 | rallies 5 | last: goal\nLeague game champion 3 - 3 candidate_0 | first to 7 | rallies 6 | last: goal\nLeague game champion 4 - 3 candidate_0 | first to 7 | rallies 7 | last: goal\nLeague game champion 4 - 4 candidate_0 | first to 7 | rallies 8 | last: goal\nLeague game champion 5 - 4 candidate_0 | first to 7 | rallies 9 | last: goal\nLeague game champion 5 - 5 candidate_0 | first to 7 | rallies 10 | last: goal\nLeague game champion 6 - 5 candidate_0 | first to 7 | rallies 11 | last: goal\nLeague game champion 6 - 6 candidate_0 | first to 7 | rallies 12 | last: goal\nLeague game champion 7 - 6 candidate_0 | first to 7 | rallies 13 | last: goal\nMatch champion [7, 6] candidate_0\nLeague game champion 1 - 0 candidate_1 | first to 7 | rallies 1 | last: goal\nLeague game champion 1 - 1 candidate_1 | first to 7 | rallies 2 | last: goal\nLeague game champion 2 - 1 candidate_1 | first to 7 | rallies 3 | last: goal\nLeague game champion 2 - 2 candidate_1 | first to 7 | rallies 4 | last: goal\nLeague game champion 3 - 2 candidate_1 | first to 7 | rallies 5 | last: goal\nLeague game champion 3 - 3 candidate_1 | first to 7 | rallies 6 | last: goal\nLeague game champion 4 - 3 candidate_1 | first to 7 | rallies 7 | last: goal\nLeague game champion 4 - 4 candidate_1 | first to 7 | rallies 8 | last: goal\nLeague game champion 5 - 4 candidate_1 | first to 7 | rallies 9 | last: goal\nLeague game champion 5 - 5 candidate_1 | first to 7 | rallies 10 | last: goal\nLeague game champion 6 - 5 candidate_1 | first to 7 | rallies 11 | last: goal\nLeague game champion 6 - 6 candidate_1 | first to 7 | rallies 12 | last: goal\nLeague game champion 7 - 6 candidate_1 | first to 7 | rallies 13 | last: goal\nMatch champion [7, 6] candidate_1\nLeague game candidate_0 1 - 0 candidate_1 | first to 7 | rallies 1 | last: goal\nLeague game candidate_0 1 - 1 candidate_1 | first to 7 | rallies 2 | last: goal\nLeague game candidate_0 2 - 1 candidate_1 | first to 7 | rallies 3 | last: goal\nLeague game candidate_0 2 - 2 candidate_1 | first to 7 | rallies 4 | last: goal\nLeague game candidate_0 3 - 2 candidate_1 | first to 7 | rallies 5 | last: goal\nLeague game candidate_0 3 - 3 candidate_1 | first to 7 | rallies 6 | last: goal\nLeague game candidate_0 4 - 3 candidate_1 | first to 7 | rallies 7 | last: goal\nLeague game candidate_0 4 - 4 candidate_1 | first to 7 | rallies 8 | last: goal\nLeague game candidate_0 5 - 4 candidate_1 | first to 7 | rallies 9 | last: goal\nLeague game candidate_0 5 - 5 candidate_1 | first to 7 | rallies 10 | last: goal\nLeague game candidate_0 6 - 5 candidate_1 | first to 7 | rallies 11 | last: goal\nLeague game candidate_0 6 - 6 candidate_1 | first to 7 | rallies 12 | last: goal\nLeague game candidate_0 7 - 6 candidate_1 | first to 7 | rallies 13 | last: goal\nMatch candidate_0 [7, 6] candidate_1\nLeague game champion 1 - 0 history_000000 | first to 7 | rallies 1 | last: goal\nLeague game champion 1 - 1 history_000000 | first to 7 | rallies 2 | last: goal\nLeague game champion 2 - 1 history_000000 | first to 7 | rallies 3 | last: goal\nLeague game champion 2 - 2 history_000000 | first to 7 | rallies 4 | last: goal\nLeague game champion 3 - 2 history_000000 | first to 7 | rallies 5 | last: goal\nLeague game champion 3 - 3 history_000000 | first to 7 | rallies 6 | last: goal\nLeague game champion 4 - 3 history_000000 | first to 7 | rallies 7 | last: goal\nLeague game champion 4 - 4 history_000000 | first to 7 | rallies 8 | last: goal\nLeague game champion 5 - 4 history_000000 | first to 7 | rallies 9 | last: goal\nLeague game champion 5 - 5 history_000000 | first to 7 | rallies 10 | last: goal\nLeague game champion 6 - 5 history_000000 | first to 7 | rallies 11 | last: goal\nLeague game champion 6 - 6 history_000000 | first to 7 | rallies 12 | last: goal\nLeague game champion 7 - 6 history_000000 | first to 7 | rallies 13 | last: goal\nMatch champion [7, 6] history_000000\nLeague game candidate_0 1 - 0 history_000000 | first to 7 | rallies 1 | last: goal\nLeague game candidate_0 1 - 1 history_000000 | first to 7 | rallies 2 | last: goal\nLeague game candidate_0 2 - 1 history_000000 | first to 7 | rallies 3 | last: goal\nLeague game candidate_0 2 - 2 history_000000 | first to 7 | rallies 4 | last: goal\nLeague game candidate_0 3 - 2 history_000000 | first to 7 | rallies 5 | last: goal\nLeague game candidate_0 3 - 3 history_000000 | first to 7 | rallies 6 | last: goal\nLeague game candidate_0 4 - 3 history_000000 | first to 7 | rallies 7 | last: goal\nLeague game candidate_0 4 - 4 history_000000 | first to 7 | rallies 8 | last: goal\nLeague game candidate_0 5 - 4 history_000000 | first to 7 | rallies 9 | last: goal\nLeague game candidate_0 5 - 5 history_000000 | first to 7 | rallies 10 | last: goal\nLeague game candidate_0 6 - 5 history_000000 | first to 7 | rallies 11 | last: goal\nLeague game candidate_0 6 - 6 history_000000 | first to 7 | rallies 12 | last: goal\nLeague game candidate_0 7 - 6 history_000000 | first to 7 | rallies 13 | last: goal\nMatch candidate_0 [7, 6] history_000000\nLeague game candidate_1 1 - 0 history_000000 | first to 7 | rallies 1 | last: goal\nLeague game candidate_1 1 - 1 history_000000 | first to 7 | rallies 2 | last: goal\nLeague game candidate_1 2 - 1 history_000000 | first to 7 | rallies 3 | last: goal\nLeague game candidate_1 2 - 2 history_000000 | first to 7 | rallies 4 | last: goal\nLeague game candidate_1 3 - 2 history_000000 | first to 7 | rallies 5 | last: goal\nLeague game candidate_1 3 - 3 history_000000 | first to 7 | rallies 6 | last: goal\nLeague game candidate_1 4 - 3 history_000000 | first to 7 | rallies 7 | last: goal\nLeague game candidate_1 4 - 4 history_000000 | first to 7 | rallies 8 | last: goal\nLeague game candidate_1 5 - 4 history_000000 | first to 7 | rallies 9 | last: goal\nLeague game candidate_1 5 - 5 history_000000 | first to 7 | rallies 10 | last: goal\nLeague game candidate_1 6 - 5 history_000000 | first to 7 | rallies 11 | last: goal\nLeague game candidate_1 6 - 6 history_000000 | first to 7 | rallies 12 | last: goal\nLeague game candidate_1 7 - 6 history_000000 | first to 7 | rallies 13 | last: goal\nMatch candidate_1 [7, 6] history_000000\nChampion: Julius Caesar | completed round 2\nSaved and stopped. Resume continues the committed phase.\nPASS real PPO candidates, paired matches, rankings, bounded snapshots and league resume\n%USERPROFILE%\\Documents\\Codex\\2026-11-11\\wit\\work\\train_deps\\stable_baselines3\\ppo\\ppo.py:155: UserWarning: You have specified a mini-batch size of 4, but because the `RolloutBuffer` is of size `n_steps * n_envs = 2`, after every 0 untruncated mini-batches, there will be a truncated mini-batch of size 2\nWe recommend using a `batch_size` that is a factor of `n_steps * n_envs`.\nInfo: (n_steps=2 and n_envs=1)\n  warnings.warn(\n",
+      "seconds": 18.796999999991385
+    },
+    {
+      "command": [
+        "check_solo_training.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "Solo drill: one learner; no opponent and no tournament evaluation.\nselfplay: 2 GPU + 0 CPU worlds. One solo learner shares all experience.\nSaved round 1 candidate_0: 4 steps; 51.3 experience/s\nSaved and stopped. Resume continues the committed phase.\nSolo drill: one learner; no opponent and no tournament evaluation.\nselfplay: 2 GPU + 0 CPU worlds. One solo learner shares all experience.\nSaved round 2 candidate_0: 4 steps; 64.5 experience/s\nSaved and stopped. Resume continues the committed phase.\nPASS solo GPU coordinator: one learner, no matches, checkpoint and resume (CPU-backed physics)\n%USERPROFILE%\\Documents\\Codex\\2026-11-11\\wit\\work\\train_deps\\stable_baselines3\\ppo\\ppo.py:155: UserWarning: You have specified a mini-batch size of 4, but because the `RolloutBuffer` is of size `n_steps * n_envs = 2`, after every 0 untruncated mini-batches, there will be a truncated mini-batch of size 2\nWe recommend using a `batch_size` that is a factor of `n_steps * n_envs`.\nInfo: (n_steps=2 and n_envs=1)\n  warnings.warn(\n",
+      "seconds": 13.51600000000326
+    },
+    {
+      "command": [
+        "check_factorial_training.py"
+      ],
+      "passed": true,
+      "exit_code": 0,
+      "output": "Stopped. Incomplete job will restart from the frozen baseline on resume.\nPASS GPU adapter path with CPU-backed test worlds (not CUDA)\nPASS real PPO 512-step factorial job; six fixed evaluations; immutable baseline; partial reporting; checkpoint promotion; stop excludes unfinished trial\n",
+      "seconds": 39.0
+    }
+  ],
+  "mjx_device": null,
+  "scope": "Software correctness checks; no guarantee of learning success or physical hardware readiness",
+  "passed": true,
+  "seconds": 195.27885443877312,
+  "execution_note": "Final full unit rerun used the parent tool session with working localhost permissions. Earlier isolated run had two socket permission errors; these same HTTP tests passed in the final full run. Integration results are the separate completed12-check run. No skipped failures were counted as passes.",
+  "source_hashes": {
+    "airhockey_env.py": "895b757aa7179dab2d554989875f61ebb65ab82dc18521ae9227c0033f6ea4bb",
+    "benchmark_mjx.py": "6b65912eb5ecb55fb8fd5ae2226e6f102393ec30087bb3483fd757850b66e994",
+    "benchmark_training.py": "5442ceb24ac4220c3716c889d213813a5fb412c4322e496583b9a853108861f6",
+    "check_center_crossing.py": "9c3872e21b626062a91cc81800a33d3887bc3f4219b45c78df73d077cec28d05",
+    "check_complete_curve.py": "a4e504a9ecb6349b177c0016752a6282cc61a69a56debf7504bbe3df7bed4ba7",
+    "check_consistent_control.py": "1ac207727dfa0fc2b063c3f34dec2bfb1343392013c7c6139bbf6a95a15cf657",
+    "check_continuous_progression.py": "1b790366f19f61363fa887475437336d7ba7ef70a1fc03e0d5427fdaedfdd48f",
+    "check_cpu_import.py": "231315336fa6bbf958afc63ffebab90dd88ced9f1beee86da3f87cf5dfb2ab5d",
+    "check_defense_regression.py": "b395b8d9957739155dcf15599d9972ab9c743da2dcbb23fc737ecfd4dc3c8804",
+    "check_diagnostics_integrity.py": "ab8d45e68b3c8e861651e5931c5168a2de28464b015605700962c07485ab8a91",
+    "check_effective_training.py": "a6210be296447d7709c59ae08c7e219c8a2f153e6d57f5d9ba34b15be9238e35",
+    "check_elbow_branch.py": "ffefd80682fbccab416e5c82f3402e91f25f5b4d969fa52baf5f42fb6d3fb94d",
+    "check_factorial_training.py": "7ba7a4fc89f35cb47c9bc1a81abc604b0c0adfbcc4e849bcdc6121a37c1cc9b6",
+    "check_gpu_game.py": "15dcc37be75638b03e67c6ad2a6cc3eceda246c60a2a31ce09a7abbabf927234",
+    "check_gpu_league.py": "43f6188e181d7af52159868ec877219caed79d1e64d708748d82d367262c684e",
+    "check_gpu_panel.py": "76e5afff4524e1b58b727f9ad9ce3d16d0acef713499e2cc8df2c1a8419933d7",
+    "check_guidance.py": "10b3e54de6b7b7ea46784b1d61ebc66d512dccb94bb8d7377392c4c41b03b4bf",
+    "check_hardware_contract.py": "a6dfd238f61e3f5d72bf601cc36744e731bd07f0c3c88f42fcbf9807bd5bd637",
+    "check_hybrid.py": "0c71b9e39f8fc5c2633595769b4d8f9c134028862e2bdab4b8768012f327f7d4",
+    "check_joint_travel.py": "2cca21d20112dfc997c59d99791ba4527adeefa1bddc7612242fe38495c43101",
+    "check_latest_model.py": "2806b127266c8ab930a92417eaa4309a529db6a11ee8a8a872e741ec13554852",
+    "check_league.py": "5f8d0b92da4f68c9569ecc1e15e49b794a110976249e9eca8f3012ec8c1237d5",
+    "check_league_game.py": "1ac6d9130125818b8c4429c51c1233a1e205e1d5c5768fad518604e8a40de869",
+    "check_mjx_proxy.py": "a4ad6f07b2056f99a6bcc06c8ac1bcf900e4f1d9ec13d3ac06d71ad416e2d78b",
+    "check_mjx_training.py": "80ea905767efed1db82cd904918dc41170cd9a67b7cbd9e91977fff981c21dc7",
+    "check_model_source.py": "1e24ec842a3734eaff9d17b78b6f1e0d15c05dd8206e1a54e841bec6fa811d72",
+    "check_movement_demonstrations.py": "6353e7d4b9ee043840f4d10431bb71d9a593a31556071e658385d4871a490a1f",
+    "check_movement_learning.py": "eaf758dfb635dbaa901875fa36a935f17a68aaa88fc92c1f0654b9796cb6d8ff",
+    "check_movement_targets.py": "4fe406aed96a94c8c09fd15b650473cdf7b752002973e9cb8e56f9005fd59ca9",
+    "check_movement_trajectory.py": "c2422bb6f91516bf676151bae43e8c6a03f0426430affd34d948b85dd0470478",
+    "check_moving_tracking.py": "dbccbf9fd7a3986303a42694f85e4b5a662ef078e3e5e54d9a4d71a059d7f754",
+    "check_operations.py": "3ea3a634c06300e58d683fcc731323d0e6dd542befd52d910983203fc2ff22e5",
+    "check_panel_requests.cjs": "f71761bcf0d31d847f72acaf2ee2e4a74bf70db69a1b588c998e629963e4389a",
+    "check_parallel.py": "c316618660626a79f2f7e0525c1da05a19539364de01621f67e327fe5042abd5",
+    "check_progression.py": "3202a928a8d7ddce6067b95e4f6bdb77a87d79e8a3bcbc55bf2dfdef23411b83",
+    "check_puck_avoidance.py": "2be719977fa5f0b5bf442e5fe0bc9c9e852cbe02bb9b5c71185b54bf9e29c9c3",
+    "check_release_training.py": "42db6b3d089f6fc0b24812ab01e72d6f369e28e9d977ed7056ff178a41917e96",
+    "check_release_ui.py": "18263626f79f1908f4048619bd9d516eb5187ff0caa6abc0a57bb2c5fe90ad53",
+    "check_skill_demonstrations.py": "73cb981578b7a5ea6b7238481c5aa3978d5b95406dd6e00ae3098e7ef378e750",
+    "check_skills.py": "60d5147c74cc777c328d332dc3ff3fb128ad353e3304f5c527a71c0d0dfd6ccd",
+    "check_solo_drills.py": "2df0fa3c6d3d907582cdccf431cb3291f250bb4738de10e4bba0ce9b7292d593",
+    "check_solo_training.py": "4a669f10fce1df09eb70da66ec1efc2de79c4214c8b23518e3e12d77f4c7664c",
+    "check_staged_analysis.py": "f8b847c4e2b904a575b1865b56e1e463eba0e255e20bc08c04fb80b8d0cd7280",
+    "check_tactics.py": "f0a31e1138386f4714d1b52a80b4d477ca57afc459f9f06b3b3b571de699c97c",
+    "check_training.py": "6197b687a2b6e17ac882d8e763c479b3cb5b4eb81ff2f6da174e62f2796dde8d",
+    "check_training_ui.py": "8d47460ae00f0c14a64b2b5c7424bff93935c4d24353b098fab0916870ba8822",
+    "check_trajectory_factorial.py": "1d5d5cc537c1a97a2d25d17ca7f6b54f22657c880160edf827b1e0b50c9a20a2",
+    "check_unattended.py": "6ed9f081b067aa871219c943fa8e1d58e6f70b033fe2071fc1e1410d1b215b86",
+    "command_guard.py": "1297e44be7ff6bd672ed0cd49fe40d1fbe3179528ef53e02526b1bfd31a913a9",
+    "episode_diagnostics.py": "dafa3ec78cc12391e01cac8f47ca46bdb3f2efffb9c8a2b0fcb7789d09986d31",
+    "factorial_panel.html": "724b901cf42dba6bf92d5922937047b37d3eff6b83b12dd89bb730ab08d28831",
+    "factorial_panel.py": "5c3ea517a28e85b30978c9903caf1105c8377c9de18b35906a54d1a904ebdbfd",
+    "factorial_training.py": "d0e2302ee744c52c89539762d5548df1d48900e1cfb5a9c7da6864d67d6ff72b",
+    "gpu_panel.html": "3d20c2449424e08601cdaf004b18c591e87d1f9b93e27588574b07dd0f227307",
+    "gpu_panel.py": "61a720569da47f91ad20de74ee699c7b8fb856a3977829ab7bce103b4d7013b0",
+    "hybrid_movement.py": "86a454b253a14d62bd1bc6aac8c62b06b888082dce06ad7aabfb0647f6957ce6",
+    "joint_travel.py": "dd8318fb3bffe2c75a801598a8ffaf2cce4861a1de6fb7a07d71e182a87ec61b",
+    "latest_model.py": "9abdbf13715b87a73469a0ad530fde91bb868a7c9e63c377300ff436b3edd747",
+    "league_game.py": "6487a1e475392229c79a235216cec96e08b8e46e03b3ae58aadd0a3894099cf2",
+    "league_names.py": "424c14f1f2f4c15114ec7870def7f90ac1b814c07540b212c69b69345c066355",
+    "live_training.py": "14d449b9bfee6e91c966bee4e441c671d4716af47bfddcf9e5c033e1e4b15250",
+    "mjx_movement.py": "fee8d0c18c306ac25102ac042db86fbef7e241d58ac4f8cb870a40f8b93bba6b",
+    "model_source.py": "8300087021110a7bd6bdca69ad0c0e343377ff665af1f66e8b66798fabc078be",
+    "movement_demonstrations.py": "700ee0bc8f2d98d228b5d4af91ebea4158dc9b86906f9e97e2a20976e5f625e7",
+    "operations_panel.html": "fbf55f78906c94e7a96240f61d6805b28b39bf18089a295c52289e25ec8a65f7",
+    "operations_panel.py": "e6c80e9da83a7213c92222cbb5d428f59615e72cc95a3c6c5541f0a0d70c2621",
+    "paddle_trajectory.py": "fac139cfa55e8ca89f255ce2eb39a536a20a6a8e064e1ac82d139704284feb61",
+    "panel_requests.js": "73807c11d85243143571062ce0690350bba2b8f96a4a6367b6c4f43a9efa0fe3",
+    "parallel_training.py": "489d52018f0c480e9f54c54f58ab9776f94aefd02d1d09e5a5291412602eb99f",
+    "performance.py": "ade257afd2f4cb2a495405fd902a8438cda505b7e92cb9ab21140ef612359bc6",
+    "play_policy.py": "b04d0e483245121bbdc25c5ee6dc3262eb0c31b8b5e302c241a29937cec2094b",
+    "play_sequence.py": "65b0c1ef057540a486e5003588669c35975c54596836520c9f588bd053290bff",
+    "plotclock_demo.py": "80a5081ea8d1501d1da12e7bc6f2ad53bb60b290d6213b4430e1f1d4d030a7d9",
+    "policy_compat.py": "86f02bcb7caa0b655db94247c31a7b46f0df068d10584a7aa6260fc09e093b35",
+    "progression.py": "c58255ddf7a9490fb449aae7012fecb4efbdb49b0c7cfb6464722579f018c360",
+    "progression_panel.html": "03c7b2f1eb349a1c6c65b762046afbfe3998afd80a812d3b8648b17df49f9d0e",
+    "progression_panel.py": "1e9e8e9ac4c5876c4a9f80a87d6b0a9a9f9f6012a5dbc26fe2758866ca8d2adc",
+    "progression_supervisor.py": "937d7e6ab182542f2a661a9d021bc885ad4107a0ffe38675da1b010c5fd0f6b2",
+    "puck_avoidance.py": "7167b51a5115ea95c208ce747d46a59264ea869d9dcf8e67a88146a2bd1cab93",
+    "pyproject.toml": "02d90575f8ac5457cccd5c32c4166cd20c5dd52715043a3fcde94547376420f5",
+    "rally_metrics.py": "5c082017b50cf67a39d5809a12303ac3a8ba5c4fa2e3acb7678ac6fe5aa0b87c",
+    "replay_skill_example.py": "73848af4af271919023114d8d66eae6e76377cdb60ac459e2312a9074590954c",
+    "reward_panel.html": "03d70251908f72ed6b450ecb05e1db73ad65ce2640a24f20ac2d49105eba6a3d",
+    "reward_ui.py": "970aebdf9f8e674188171e59c307d530e91f1b8ab4c76a81afbd502b8febbd41",
+    "servo_profile.py": "2879e37c859c7d534d369e9fed1dcf0cb018b8dae0af4f46f91b8420bf1078ed",
+    "skill_demonstrations.py": "882bf50fab2a5d8d40e000e86fbe6224bfedce2f119aebb5acc7bab739a554a4",
+    "skill_teacher.py": "10d873a62bf41421d7cfb5d04f5d8c3937b0d68afca538f7eb570d01257da05e",
+    "skills_controls.py": "409fbed449869ffcac336fefe40c8bb84bbd34e3031f6589438f934048c760f0",
+    "skills_env.py": "af21cabf888658b86b348a04f6b134d3fe1cb608335e2cc0f1647571b0cc6d17",
+    "table_demo.py": "37219decd48d81c9dbc179eeb932438404c37e141cfd59a6106239680060a48d",
+    "tactics.py": "b2657d2c3ab711a0cbda0ca4633784d780b4bd9cda6ab1d19da4dc4a8c79c046",
+    "teach_bootstrap.py": "c7b761e5a597a5f16cc7b4efd886abb04aa04e72271520493b44108c6392c924",
+    "train_gpu_league.py": "dba556ecbf0e334c9e91b4d8603e3d536da24510c8dd26225c89e7d64b36b4ff",
+    "train_league.py": "e35de0f1de295f82ef8defcd834b3ba207d275618cec42a6d6ad231dacd17d12",
+    "train_mjx_movement.py": "a0a3d6a3da31ca1685e101ddef9510e6790b8c3db8966f0ce06ddf5372ffd954",
+    "train_policy.py": "69ea12232ff0ec2ffab0989e737912c39f29be0d644c4f7ce319db7e0962b6c1",
+    "train_progression.py": "878682d3355fc7d8209f773fe6d6b3481cc326575cccd07c4422d30d605f8463",
+    "train_skills.py": "6baf567e092f2fe83ec81822719f142a3791020fe305910a87a8915ef435ed02",
+    "training_analysis.py": "85febb4842cc36caf2c7a35a557f82bd89521dfa22ab7d6512aa8089e50f047e",
+    "training_callbacks.py": "b91c7cd837ee5b8cbfa39dfe5412d873670f3bde47c7e2c5b428312ef350be9a",
+    "training_panel.html": "9a6913bf2c7f8b2c38833a842e53a7da9a79526fc4a0061ca64536db1c8d5249",
+    "training_service.py": "fd346a9737c4dc4e369e20d1b15d40d2110faacc0cadad18b318614b078e6281",
+    "training_ui.py": "dcafb56f27cd0e8417b60d670730e511e00ede0018a482a96c642783986ae811",
+    "transfer_profile.py": "b1ce5d456bd4b8dcc6946371be9a49fbcc35dcbd4b478c144aa3083a74960581",
+    "verify_project.py": "1755d2c95b22b0e326304e8c59a7ba666426637b833b84577d703ffb9d9baf3b",
+    "watch_hybrid.py": "80f1f528b13cad48cb2429e1b62412f7efd06968b7e91358aaf4b467594824a8",
+    "watch_skills.py": "9d315bec56f5081e3d38ae4ed6f4f75c8fddba2446df60340d1d833a75ec78f1"
+  }
+}

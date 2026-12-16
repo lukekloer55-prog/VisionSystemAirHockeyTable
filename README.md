@@ -1,67 +1,48 @@
-# Air hockey simulation and training
+# Air hockey robot
 
-New: **random-target movement training and continuous two-arm self-play**. See [SKILLS_TRAINING.md](SKILLS_TRAINING.md) for setup, the separate viewer, checkpoint recovery and the Linux background service. These modes use `train_skills.py` and have no default round limit.
+This project has two applications. The **vision system** measures puck motion on a physical table. The **simulator** trains a five-bar robot arm to defend and shoot on a virtual table. Each application runs independently. The trainer uses simulated observations, and neither program sends commands to the physical motors.
 
-Launch the movement/self-play browser control panel with `uv run --extra train python training_ui.py`. It includes reward sliders, mode selection, start/resume, stop/save, model reuse and result downloads.
+| I want to… | Start here |
+| --- | --- |
+| Track a puck with the Jetson camera | [Vision setup and calibration](vision/README.md) |
+| See direct and bank shot options | [Shot planner](vision/SHOT_PLANNER_SETUP.md) |
+| Train a model or resume a saved run | [Simulation control panel](simulation/README.md) |
+| Understand promotion checks and recovery | [Automatic progression](simulation/AUTOMATIC_PROGRESSION.md) |
+| Review experiments and verification results | [Simulation guides and reports](simulation/docs/README.md) |
 
-This is the CPU MuJoCo simulation for the direct-drive PlotClock arm. Start with TRAINING_SETUP.md for installation, live reward controls and saved-policy playback.
+## Quick start
 
-From the simulation repository folder:
+Run each example from the top of the repository on the corresponding computer.
 
-```bash
-uv run --extra train python check_training.py
-uv run --extra train python train_policy.py --reward-ui --render --steps 300000
+### Training PC
+
+With [uv](https://docs.astral.sh/uv/) installed, launch the CPU training panel.
+
+```sh
+cd simulation
+uv run --extra train python training_ui.py
 ```
 
-The second command opens a MuJoCo training window and a browser with reward sliders. Click **Apply at next batch** to change scoring. Output is saved in a new timestamped `runs/rally-...` folder printed in the terminal. No existing run is overwritten.
+Open the local URL printed in the terminal. Choose **Automatic progression** to start a new model or resume one from `simulation/runs/`. The [simulation guide](simulation/README.md) covers the optional MJX backend, saved models and troubleshooting.
 
-The full-rally task requires a new policy. Old 20-observation defender checkpoints cannot be resumed in this 25-observation task. Keep those files; they are not deleted.
+### Jetson
 
-For the original arm movement demonstration, see PLOTCLOCK_SETUP.md and run `uv run python plotclock_demo.py`. For the table/puck demonstration, run `uv run python table_demo.py`. Neither demo starts training.
+Check the camera software and prediction math without opening a video stream.
 
-This package does not modify the camera tracker or send real motor commands.
-
-
-### Rename a saved run
-Select a saved run in the training panel, enter its **Run display name** under Saved results, and click **Rename run**. The display name is saved in `run_details.json` and included in exported results. The folder name, checkpoints, model weights and background service paths stay unchanged.
-
-To continue movement training in self-play, use **Use model in new run**, choose self-play and a new folder name, and start. The new run records the source training stage in its checkpoint history. Rename the new run to a descriptive name such as `Robot v1 - movement + self-play`. Existing runs do not gain retroactive history.
-
-
-### Parallel CPU simulations and live demonstration
-Set **Parallel CPU simulations** in the panel to 2 or 4 to start. Each spawned process owns an independent MuJoCo simulation, with distinct random seeds; their experience trains one PPO policy. Self-play candidates still train against the same frozen champion and are compared using paired, side-swapped matches. Match evaluation remains sequential.
-
-Check **Show every simulation in its own live window** to open one native window per worker on the training desktop. Arrange these windows side by side. They show the actual training workers, not checkpoint replays. Workers pause during PPO updates and winner matches; a separate match window may open during evaluation. Closing any worker window requests a save and stops all workers.
-
-For speed, leave the checkbox unchecked: no viewer is created and no frames are rendered. Stop/save and resume to switch rendering or worker count. The background service resumes the saved worker count and always omits rendering. `Watch saved model` is a separate optional replay.
-
-CLI demonstration:
-```bash
-uv run --extra train python train_skills.py --mode movement --run-dir runs/new-arms-movement --num-envs 4 --render
+```sh
+cd vision
+python3 check_usb.py
+python3 usb_tracker.py --self-test
 ```
-After stopping, resume without rendering:
-```bash
-uv run --extra train python train_skills.py --mode movement --run-dir runs/new-arms-movement --resume --num-envs 4
-```
-Use a new run with the updated geometry; older-arm checkpoints are intentionally incompatible. The default without a worker setting is one worker (or the saved count on resume). `--rounds 0`, the default, runs until stopped. Counts are total experience across workers, not steps per worker. PPO collects full 256-step rollouts per worker, so checkpoint and round step limits can be rounded upward to that batch size. Stop requests can save partial progress earlier. Increasing workers also increases rollout batch size and changes optimization behavior; speed and learning improvement are not guaranteed to scale together.
 
-Each worker uses one PyTorch CPU thread; the learner defaults to one thread. Compare the logged **Training throughput: ... total steps/s** for 1, 2 and 4 workers with rendering off. Startup, checkpoint writes and winner matches add overhead outside that measured learning-block rate. Leave CPU/memory headroom and avoid exceeding available logical CPUs. No GPU is required for these workers.
+Then choose a [camera profile](vision/README.md#choose-a-camera-profile) that matches the connected device. Calibrate before using the on-screen prediction.
 
+## Updating an older checkout
 
-## Parallel league mode
-The panel now offers **League - parallel candidates + older champions**. Separate candidates learn concurrently, then undergo frozen head-to-head and historical-opponent evaluation. Start with two candidates and two or four total simulations. Leave live windows unchecked for headless training. See [LEAGUE_TRAINING.md](LEAGUE_TRAINING.md) for promotion, checkpoint, archive and background-service behavior.
+The active applications now live in `simulation/` and `vision/`. The [previous layout](https://github.com/lukekloer55-prog/VisionSystemAirHockeyTable/tree/66604b2d4a77ef316cfac0a6fd5e18c077b54e1d) preserves the older root trainer, the trainer previously bundled with vision and the earlier camera scripts.
 
+- If you already work in `simulation/` or `vision/`, keep using those folders. The cleanup leaves the active trainer and camera code unchanged.
+- Before updating a training PC, use **Stop & save**, wait for the trainer to stop and back up the complete run folder. Runs created at the repository root stay in `runs/`. Check compatibility before copying an older run into `simulation/runs/`. Keep the original and avoid overwriting a run with the same name.
+- If you ran the camera from the repository root, see [using existing calibration files](vision/README.md#existing-calibration-files). Local calibration files and checkpoints stay on the computer that created them.
 
-## Experimental MJX-JAX benchmark
-See [MJX_BENCHMARK.md](MJX_BENCHMARK.md) for a separate CUDA 12 environment and headless physics benchmark. This does not enable GPU league training. The original cylinder/box collision model is unsupported by MJX-JAX; an explicitly requested planar approximation is provided for validation only.
-
-
-## Whole-half movement targets
-Movement mode now samples the whole robot half, including near the robot end, without inverse-kinematics or motor-range filtering. Paddle boundary clearance remains. The arm still obeys its simulated limits; unreached targets time out. Existing same-geometry movement runs can resume with this broader target distribution.
-
-
-## GPU play and league
-The shared GPU page supports movement, self-play tournaments and historical leagues. See GPU_LEAGUE.md for heroic champion rankings, --performance, and unattended Linux service setup. GPU game physics and CPU worlds use the experimental planar proxy.
-
-## Tactical training update (2026-11-30)
-See [TACTICAL_TRAINING.md](TACTICAL_TRAINING.md) for goal-covering rewards, guided straight/bank shots, the new motor profile, and compatibility with older learned models. Select Guided shots in the webpage reward controls for self-play or league.
+[License](LICENSE)

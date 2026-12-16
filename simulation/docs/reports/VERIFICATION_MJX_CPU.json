@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-14",
+  "device": "JAX/MJX CPU only; CUDA not available here",
+  "checks": [
+    {
+      "command": "check_mjx_training.py --device cpu",
+      "passed": true,
+      "output": "Could not save font_manager cache [Errno 13] Permission denied: '%USERPROFILE%\\\\.matplotlib\\\\fontlist-v3.11.0.json.matplotlib-lock'\nFailed to import warp: No module named 'warp'\nFailed to import mujoco_warp: No module named 'warp'\nMJX physics device: cpu\nPASS batched movement: (2, 36) [-0.01267744 -0.00937413] [False False]\nPASS shaping update reuses MJX physics and compiled function\nPASS independent automatic resets\nPASS PPO update, save, load and resumed update\n"
+    },
+    {
+      "command": "check_gpu_game.py --device cpu",
+      "passed": true,
+      "output": "Failed to import warp: No module named 'warp'\nFailed to import mujoco_warp: No module named 'warp'\nMJX physics device: cpu\nPASS game integration, opponent actions, GPU episode records, terminal reset and paired evaluation\n"
+    },
+    {
+      "command": "check_hybrid.py --device cpu",
+      "passed": true,
+      "output": "Failed to import warp: No module named 'warp'\nFailed to import mujoco_warp: No module named 'warp'\nMJX physics device: cpu\nPASS mixed world order, independent targets, live samples, reward propagation, resets and shared PPO save/resume\n"
+    }
+  ],
+  "passed": true
+}

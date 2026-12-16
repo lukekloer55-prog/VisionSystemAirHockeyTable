@@ -1,7 +1,34 @@
+# Python environments and caches
 .venv/
+.venv-mjx/
 __pycache__/
-*.pyc
-MUJOCO_LOG.TXT
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
 
+# Local simulation runs and reports
 runs/
+MUJOCO_LOG.TXT
 *.monitor.csv
+/simulation/verification-report.json
+/simulation/verification-cpu.json
+/simulation/verification-gpu.json
+/simulation/mjx-benchmark.json
+/simulation/training-benchmark.json
+/simulation/movement-learning-report.json
+
+# Backups and temporary files created by the trainer's ZIP updaters
+.before-rail-update-*/
+.stage-rail-*/
+.before-progression-*/
+.install-progression-*/
+
+# Camera-specific calibration and diagnostics
+*_calibration.json
+shot_goal.json
+usb_camera_test.json
+usb_diagnostics.txt
+
+# Desktop metadata
+.DS_Store
+Thumbs.db

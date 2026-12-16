@@ -2,19 +2,17 @@
 
 The isolated Jetson tests completed 2,400 source buffers in 37.36 s with BGR output, versus 21.69 s with BGRx output (about 64.2 versus 110.6 buffers/s overall). These include startup and do not certify unique decoded exposures, latency or tracker FPS. They motivate avoiding the final full-frame CPU BGRx-to-BGR conversion.
 
-## Update and test
+## Test the 1080p profile
 
-Put all files from this package together inside GitHub's vision folder, replacing matching names. Existing calibration JSON files are not included. On the Jetson:
+Run these commands from the repository root on the Jetson.
 
 ```bash
-cd ~/VisionSystemAirHockeyTable
-git pull
 cd vision
 python3 check_usb.py
 python3 usb_1080p.py --test-camera --test-camera-seconds 20
 ```
 
-This new shortcut explicitly requests /dev/video0, 1920x1080 MJPG at 120 FPS, native-size four-channel BGRx output, nvv4l2decoder and nvvidconv. It includes bounded queues and OpenCV appsink delivery; the earlier fakesink test did not include those OpenCV reads. Compare the Delivered/decoded result, not the requested FPS. Expected output shape is (1080, 1920, 4).
+This shortcut explicitly requests /dev/video0, 1920x1080 MJPG at 120 FPS, native-size four-channel BGRx output, nvv4l2decoder and nvvidconv. It includes bounded queues and OpenCV appsink delivery; the earlier fakesink test did not include those OpenCV reads. Compare the Delivered/decoded result, not the requested FPS. Expected output shape is (1080, 1920, 4).
 
 Then run:
 
@@ -74,7 +72,7 @@ Twelve camera-independent tests passed, including the accelerated caps/shape con
 Save calibration and yellow HSV settings by pressing S in the desktop tracker first, using the same device, capture resolution and processing resolution. Then this works through SSH:
 
 ```bash
-cd ~/VisionSystemAirHockeyTable/vision
+# Run from vision/
 python3 -u usb_1080p.py --headless --run-seconds 20
 ```
 
@@ -82,4 +80,4 @@ The run prints PROFILE lines approximately every three seconds and exits after 2
 
 Headless mode uses saved calibration and HSV thresholds (default yellow thresholds if no HSV was saved), performs perspective warp, detection and position/velocity estimation, and skips all HighGUI calls, image annotation and visualization-only shot planning. Missing, invalid or mismatched calibration stops with an explanation before camera access. Calibration must be done on the desktop. Headless mode does not send motor commands.
 
-The user's camera-only BGRx test achieved 119.7 delivered/decoded FPS at 1920x1080. Full tracking profiles showed 29–37 loop FPS, with roughly 15–22 ms spent in overlay/display and GUI and another 6–7 ms in warping. The headless run isolates tracking cost; it does not guarantee 120 tracking FPS or prove unique sensor exposures. Compare its PROFILE lines before changing languages or algorithms.
+The recorded camera-only BGRx test achieved 119.7 delivered/decoded FPS at 1920x1080. Full tracking profiles showed 29–37 loop FPS, with roughly 15–22 ms spent in overlay/display and GUI and another 6–7 ms in warping. The headless run isolates tracking cost; it does not guarantee 120 tracking FPS or prove unique sensor exposures. Compare its PROFILE lines before changing languages or algorithms.

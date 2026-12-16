@@ -1,16 +1,16 @@
 # Full-table vision shot planner
 
-Copy `airhockey_shot_tracker.py`, `shot_planner.py`, and `shot_overlay.py` together into your existing Jetson vision repository. Keep the original `airhockey_calibrated.py` as a working fallback. Use the existing Jetson OpenCV/NumPy installation. For the USB camera, keep usb_camera.py and usb_tracker.py here too and follow USB_120FPS_SETUP.md; python3 usb_tracker.py selects USB. Run commands from the vision/ folder if the repository has been reorganized. No new pip packages are needed.
+Use the Jetson system installation of OpenCV and NumPy. The commands below launch the CSI tracker. For a USB camera, select a [USB profile](README.md#choose-a-camera-profile). The [standalone tracker](AIRHOCKEY_SETUP.md) remains available for the earlier calibration method.
 
 ## Run on the Jetson
 
+Start at the repository root.
+
 ```bash
-cd ~/VisionSystemAirHockeyTable
+cd vision
 python3 airhockey_shot_tracker.py --self-test
 python3 airhockey_shot_tracker.py
 ```
-
-## Full-table calibration is required
 
 ## Resizable windows and camera modes
 
@@ -37,7 +37,7 @@ The listed rates are requested sensor rates, not guaranteed application throughp
 
 ## Capturing full-table corners
 
-The new program uses `full_table_calibration.json`; it does not reinterpret the old half-table calibration. Aim the camera at the entire playing area. Default width is 1049.3375 mm, full length is 1955.8 mm (assuming two equal 38.5-inch halves), and puck diameter is 71.7042 mm.
+The full-table CSI tracker uses `full_table_calibration.json`; it does not reinterpret the old half-table calibration. Aim the camera at the entire playing area. Default width is 1049.3375 mm, full length is 1955.8 mm (assuming two equal 38.5-inch halves), and puck diameter is 71.7042 mm.
 
 Far end means opponent goal and is Y=0; near end is Y=1955.8. X increases to the right; Y increases toward the robot. Move the puck into each physical corner touching both rails, click its centre in the raw calibration window, hold still, then press 1 far-left, 2 far-right, 3 near-right, 4 near-left. Enter applies and saves all four. If a corner is not physically accessible, don't substitute an arbitrary point.
 

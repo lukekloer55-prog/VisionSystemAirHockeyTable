@@ -1,16 +1,12 @@
 # USB camera support for the Jetson vision tracker
 
-For the newer optional 1080p nvv4l2/BGRx path and independent display refresh, see USB_PERFORMANCE_SETUP.md. Software decoding remains the default for usb_tracker.py.
+The [1080p guide](USB_PERFORMANCE_SETUP.md) covers hardware decoding and independent display refresh. The `usb_tracker.py` launcher uses software decoding by default.
 
-## Install this update
+## Check the installation
 
-Upload the extracted files together into the repository's `vision/` folder. Keep existing camera/calibration JSON files; none are included or overwritten by this package. This update is for the Jetson vision system, not the simulation PC, and has not been pushed to GitHub.
-
-On the Jetson:
+Run these commands from the repository root on the Jetson.
 
 ```bash
-cd ~/VisionSystemAirHockeyTable
-git pull
 cd vision
 python3 check_usb.py
 python3 usb_tracker.py --self-test
@@ -137,4 +133,4 @@ At 120 FPS the frame interval is about 8.33 ms. Short exposure reduces motion bl
 python3 usb_diagnostics.py --device /dev/video1
 ```
 
-This saves usb_diagnostics.txt containing device/mode/control listings, USB link topology, GStreamer element availability and OpenCV build information. It reads configuration without changing camera settings. Send that file and usb_camera_test.json if capture fails or delivered FPS remains low. A USB 3 negotiated link is useful evidence, not proof of successful decoding.
+This saves usb_diagnostics.txt containing device/mode/control listings, USB link topology, GStreamer element availability and OpenCV build information. It reads configuration without changing camera settings. Use this file and `usb_camera_test.json` to investigate capture or frame-rate issues. A USB 3 negotiated link is useful evidence, not proof of successful decoding.
