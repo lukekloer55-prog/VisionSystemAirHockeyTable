@@ -34,7 +34,7 @@ def write_examples(path,x,y,records,env):
     tmp=path.with_suffix('.tmp')
     with tmp.open('wb') as f:
         np.savez_compressed(f,observations=np.asarray(x,dtype=np.float32),actions=np.asarray(y,dtype=np.float32),
-            metadata=np.asarray(json.dumps({'version':VERSION,'moving_tracking_version':1,'identity':identity(env),'episodes':records,
+            metadata=np.asarray(json.dumps({'version':VERSION,'moving_tracking_version':1,'rail_controller_version':1,'identity':identity(env),'episodes':records,
                                            'curriculum':asdict(env.curriculum),'settings':asdict(env.settings),'mode':env.mode,
                                            'planar_proxy':getattr(env,'demonstration_proxy',True)})))
     os.replace(tmp,path)
@@ -127,6 +127,8 @@ def load_rehearsal(directory,exclude=None,max_samples=6000):
         with np.load(path,allow_pickle=False) as data:
             x=data['observations'];y=data['actions'];meta=json.loads(str(data['metadata']))
             if meta.get('version')!=VERSION or x.ndim!=2 or x.shape[1]!=36 or y.shape!=(len(x),2):continue
+            # Pre-braking game labels came from a different action-to-motion mapping.
+            if meta.get('mode')=='game' and meta.get('rail_controller_version')!=1:continue
             if meta.get('mode')=='movement' and meta.get('curriculum',{}).get('movement_stage')==4 and meta.get('moving_tracking_version')!=1:continue
             if not np.isfinite(x).all() or not np.isfinite(y).all():continue
             ids=rng.choice(len(x),min(len(x),max(1,max_samples//max(len(files),1))),replace=False)

@@ -237,6 +237,26 @@ class SkillsEnv(gym.Env):
             a.path=[a.contact.copy(),a.contact+.5*direction];a.valid=True;a.kind=0
         if hasattr(self,'sequence'):cache[side]=self.sequence[side].shape(cache[side],self.settings.paddle_diameter_m/2)
         a=cache[side]
+        if self.solo and self.curriculum.game_drill==1 and a.defending:
+            # A waiting position needs room to brake before the linkage
+            # straightens. A timed interception or a post-contact hold is
+            # different: retain its actual position.
+            stage=self.sequence[side].stage
+            if stage=='recover' or (stage=='intercept' and not a.valid):
+                a.target[1]=max(a.target[1],-.70)
+                a.defend[1]=max(a.defend[1],-.70)
+                if stage=='recover':a.contact=a.target.copy()
+                elif (self.curriculum.drill_speed_m_s>.6 and v[1]<-.02
+                      and np.linalg.norm(v)>.6 and p[1]>-.54):
+                    # In varied-speed defense, a fast shot can reach the
+                    # goal before a trip back to the goal mouth finishes.
+                    # Cover its earlier crossing if no timed intercept exists.
+                    from tactics import advance
+                    x=advance(p,v,(-.54-p[1])/v[1])[0][0]
+                    cover=np.array([np.clip(x,-.32,.32),-.54])
+                    if self.arm_target_valid(cover,margin_deg=8.):
+                        a.target=cover
+                        a.defend=cover.copy()
         if a.defending and not self.arm_target_valid(a.target,margin_deg=8.):
             # Goal cover must not demand the near-straight bottom-centre pose.
             for y in np.linspace(a.target[1],-.45,41):
@@ -257,6 +277,14 @@ class SkillsEnv(gym.Env):
                 return bool(abs(q[0])<WIDTH/2-radius and -LENGTH/2+radius<q[1]<-radius and self.arm_target_valid(q,margin_deg=8. if stage in ('intercept','control','recover') else 3.))
             generation=getattr(self.trajectories[side],'generation',0)
             trajectory=self.trajectories[side]
+            vmax=self.curriculum.paddle_speed_limit_m_s
+            amax=self.curriculum.paddle_accel_limit_m_s2
+            if (self.solo and self.curriculum.game_drill==1 and destination[1]<-.54
+                    and (stage=='recover' or (stage=='intercept' and a.time==0.))):
+                # No deadline on the return to goal cover. Full stage speed
+                # is available as soon as there is a timed interception.
+                vmax=min(vmax,.65)
+                amax=min(amax,1.5)
             avoid=(self.mode=='movement' and self.curriculum.movement_stage>=3) or (self.mode=='game' and stage in ('setup','recover'))
             if avoid:
                 from puck_avoidance import update_curve,CLEARANCE_M
@@ -264,11 +292,11 @@ class SkillsEnv(gym.Env):
                 center=puck+.05*puck_velocity
                 clearance=RADIUS+radius+CLEARANCE_M+.05*np.linalg.norm(puck_velocity)
                 update_curve(trajectory,dt,p,v,destination,end_velocity,stage,
-                             self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,
+                             vmax,amax,
                              reachable,center,clearance)
             else:
                 if getattr(trajectory,'smooth_clock',False):trajectory.stage=None
-                trajectory.update(dt,p,v,destination,end_velocity,stage,self.curriculum.paddle_speed_limit_m_s,self.curriculum.paddle_accel_limit_m_s2,reachable,a.time if stage=='intercept' else 0.,tracking=self.mode=='movement' and self.curriculum.movement_stage==4)
+                trajectory.update(dt,p,v,destination,end_velocity,stage,vmax,amax,reachable,a.time if stage=='intercept' else 0.,tracking=self.mode=='movement' and self.curriculum.movement_stage==4)
             if trajectory.valid and generation!=trajectory.generation:
                 joints=[motor_targets(q-[0,BASE_Y]) for q in trajectory.points]
                 trajectory.limit_joint_slew(joints,self.settings.target_slew_rad_s)
@@ -397,11 +425,17 @@ class SkillsEnv(gym.Env):
         return self.observation(),{}
 
     def command_action(self,action,side=0):
-        from command_guard import filter_command
+        from command_guard import filter_command,brake_game_command
         step=self.settings.target_slew_rad_s*self.settings.control_dt
         wanted=self.commands[side]+np.clip(np.clip(action,-1,1)*self.settings.action_angle_rad-self.commands[side],-step,step)
-        self.commands[side],blocked=filter_command(self.commands[side],wanted,self.paddle(side)[0],self.settings,self.curriculum.min_tip_angle_deg,
-                                                  max_tip_step=self.curriculum.paddle_speed_limit_m_s*self.settings.control_dt)
+        position,velocity=self.paddle(side)
+        max_step=self.curriculum.paddle_speed_limit_m_s*self.settings.control_dt
+        command,blocked=filter_command(self.commands[side],wanted,position,self.settings,self.curriculum.min_tip_angle_deg,max_step)
+        if self.mode=='game':
+            command,braked=brake_game_command(self.commands[side],command,position,velocity,self.settings,
+                                             self.curriculum.min_tip_angle_deg,max_step,self.curriculum.paddle_accel_limit_m_s2)
+            blocked |= braked
+        self.commands[side]=command
         self.guard_blocks[side]=blocked
 
     def update_approach_target(self):

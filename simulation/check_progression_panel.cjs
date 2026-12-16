@@ -45,6 +45,9 @@ function text(id){return elements[id].textContent;}
  assert.match(text('gate-examples'),/Retention .*Stage 2: Wider.*linkage separation: 1\nSeed 8110005/);
  assert.equal(elements.metrics.children.length,3);assert.match(text('best'),/90\.6%\./);assert.doesNotMatch(text('best'),/closest distance|\.\./);
  const previous=text('gate-context');await refresh({...status,phase:'demonstrations'});assert.equal(text('gate-context'),previous);
+ await refresh({...status,rail_controller_version:1,mechanical_failures:2,gate_report:{...report,episodes:32,mechanical_counts:{major:4,max_major:0,total:4,max_total:3}}});
+ assert.match(text('gate-reasons'),/4 major rail or linkage failures \(0 allowed\).*4 total mechanical failures \(3 allowed\)/);
+ assert.match(text('recovery'),/Game rail braking enabled.*2\/3 consecutive/);
  await refresh({...status,gate_report:{...report,passed:true,message:'Evaluation passed'}});
  assert.match(text('gate-message'),/^Passed for simulation training only/);
  await refresh({...status,gate_report:{...report,training_only:false,strict_passed:true,strict_reasons:[],passed:true}});

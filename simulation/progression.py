@@ -103,24 +103,36 @@ def _check(label,value,limit,minimum=False,percent=True):
     return dict(label=label,actual=fmt(value) if valid else 'invalid',
                 limit=('≥ ' if minimum else '≤ ')+fmt(limit),passed=bool(passed))
 
+def _classified(r):
+    count=r.get('failure_counts',{});n=r.get('episodes',0)
+    return (isinstance(count,dict) and type(n) is int and n>0 and
+           all(k in ('minor_table_exit','table_exit','linkage_separation','invalid_physics')
+               and type(v) is int and v>=0 for k,v in count.items()) and
+           math.isclose(sum(count.values())/n,r['failure_rate'],abs_tol=1e-12))
+
+def _major_rate(r):
+    count=r.get('failure_counts',{})
+    return (count.get('linkage_separation',0)+count.get('table_exit',0))/r['episodes']
+
 def mechanical_checks(stage,r,strict=False):
     """Only measured small rail exits qualify for the game training allowance."""
     game=not strict and STAGES[stage][2]=='game'
     count=r.get('failure_counts',{});n=r.get('episodes',0)
-    total=r['failure_rate']
-    checks=[_check('Arm / physics failures',total,GAME_FAILURE_LIMIT if game else STRICT_FAILURE_LIMIT)]
-    valid=(isinstance(count,dict) and type(n) is int and n>0 and
-           all(k in ('minor_table_exit','table_exit','linkage_separation','invalid_physics')
-               and type(v) is int and v>=0 for k,v in count.items()) and
-           math.isclose(sum(count.values())/n,total,abs_tol=1e-12))
-    if not valid:
+    checks=[_check('Arm / physics failures',r['failure_rate'],GAME_FAILURE_LIMIT if game else STRICT_FAILURE_LIMIT)]
+    if not _classified(r):
         checks.append(dict(label='Failure classification',actual='Incomplete',limit='All failures classified',passed=False))
         return checks
     checks.append(_check('Invalid physics',count.get('invalid_physics',0)/max(n,1),0.))
     if game:
-        major=count.get('linkage_separation',0)+count.get('table_exit',0)
-        checks.append(_check('Linkage or larger rail exits',major/max(n,1),STRICT_FAILURE_LIMIT))
+        checks.append(_check('Linkage or larger rail exits',_major_rate(r),STRICT_FAILURE_LIMIT))
     return checks
+
+def needs_mechanical_recovery(stage,metric):
+    """Count game blocks stuck on mechanical limits even after success is high."""
+    if metric['failure_rate']>.20 or metric['guard_fraction']>.50:
+        return True
+    return (STAGES[stage][2]=='game' and metric['success_rate']>=STAGES[stage][4]
+            and any(not c['passed'] for c in mechanical_checks(stage,metric)))
 
 def gate_checks(stage,result,retention=False,strict=False):
     required=round(STAGES[stage][4]-(.10 if retention else 0.),8)
@@ -152,17 +164,66 @@ def gate_report(stage,level,result,kind,confirmations,message,retained=(),extra=
             retained_failures.append(dict(stage=previous,counts=row['result']['failure_counts'],
                                            examples=row['result'].get('failure_examples',[])))
     reasons=_reasons(checks)+list(extra)
+    limits=None
+    if STAGES[stage][2]=='game' and _classified(result):
+        n=result['episodes']
+        counts=result.get('failure_counts',{})
+        limits=dict(major=counts.get('table_exit',0)+counts.get('linkage_separation',0),
+                    max_major=math.floor(n*STRICT_FAILURE_LIMIT),
+                    total=sum(counts.values()),max_total=math.floor(n*GAME_FAILURE_LIMIT))
     return dict(stage=stage,speed_level=level,kind=kind,checks=checks,passed=not reasons,
+                mechanical_counts=limits,
                 reasons=reasons,strict_passed=not strict,strict_reasons=strict,
                 training_only=bool(strict and not reasons),message=message,confirmations=confirmations,
                 episodes=result['episodes'],seed=result.get('seed'),failure_counts=result.get('failure_counts',{}),
                 failure_examples=result.get('failure_examples',[]),retained_failures=retained_failures)
+
+def _game_preference(stage,old,new):
+    """Return +1 for progress, -1 for regression, 0 for normal scoring.
+
+    Total failures alone cannot distinguish a linkage separation from a minor
+    rail exit. Prefer reductions in a blocking serious rate when both policies
+    meet the task and command gates. Never buy those reductions with a large
+    success loss or an increase in total failures beyond the game allowance.
+    """
+    if stage is None or STAGES[stage][2]!='game':
+        return 0
+    if any(r.get('stage',stage)!=stage for r in (old,new)):
+        return 0
+    def valid(r):
+        return (_classified(r) and 0<=r['failure_rate']<=1
+                and not r.get('failure_counts',{}).get('invalid_physics'))
+    if not valid(old):
+        return 0
+    if not valid(new):
+        return -1
+    def qualified(r):
+        return STAGES[stage][4]<=r['success_rate']<=1 and 0<=r['guard_fraction']<=.25
+    if not qualified(old):
+        return 0
+    before,after=_major_rate(old),_major_rate(new)
+    if before==after or max(before,after)<=STRICT_FAILURE_LIMIT:
+        return 0
+    if after>before or not qualified(new):
+        return -1
+    if after<=STRICT_FAILURE_LIMIT and new['failure_rate']<=GAME_FAILURE_LIMIT:
+        return 1  # Newly passes all current game gates, as in _comparison.
+    if (new['success_rate']<old['success_rate']-.10 or
+            new['failure_rate']>max(GAME_FAILURE_LIMIT,old['failure_rate'])):
+        return -1
+    return 1
+
+def improves_mechanical_blocker(stage,old,new):
+    """Accept a bounded reduction in major game failures for training only."""
+    return _game_preference(stage,old,new)>0
 
 def better_candidate(stage,new,old,margin=.005):
     if old is None:return True
     # Prefer a passing policy over a higher-scoring policy that failed a gate.
     before=not gates(stage,old);after=not gates(stage,new)
     if before!=after:return after
+    preference=_game_preference(stage,old,new)
+    if preference:return preference>0
     return quality(new)>quality(old)+margin
 
 def quality(r):
@@ -181,21 +242,28 @@ def _comparison(old,new):
         old,new=without_minor(old),without_minor(new)
     return old,new
 
-def regressed(old,new):
+def _regression(old,new):
+    """Return both regression and immediate-rollback flags for the same comparison."""
+    preference=_game_preference(new.get('stage'),old,new)
+    if preference:
+        return preference<0,preference<0
     old,new=_comparison(old,new)
-    return (new['success_rate']<old['success_rate']-.10 or
-            new['failure_rate']>old['failure_rate']+.02 or quality(new)<quality(old)-.10)
+    mechanical=new['failure_rate']>old['failure_rate']+.02
+    decline=mechanical or new['success_rate']<old['success_rate']-.10 or quality(new)<quality(old)-.10
+    severe=(mechanical or new['guard_fraction']>.5 or
+            new['success_rate']<old['success_rate']-.30 or quality(new)<quality(old)-.30)
+    return decline,severe
 
+def regressed(old,new):
+    return _regression(old,new)[0]
 
 def rollback_decision(state, old, new):
     """Allow one moderate dip to recover, but never defer a mechanical regression."""
-    if old is None or not regressed(old,new):
+    decline,severe=_regression(old,new) if old is not None else (False,False)
+    if not decline:
         state['regression_streak']=0
         return 'continue'
     state['regression_streak']=state.get('regression_streak',0)+1
-    old,new=_comparison(old,new)
-    severe=(new['failure_rate']>old['failure_rate']+.02 or new['guard_fraction']>.5 or
-            new['success_rate']<old['success_rate']-.30 or quality(new)<quality(old)-.30)
     return 'rollback' if severe or state['regression_streak']>=2 else 'observe'
 
 

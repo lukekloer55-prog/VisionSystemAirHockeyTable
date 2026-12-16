@@ -98,6 +98,36 @@ class Resume(unittest.TestCase):
         self.old=Store(self.run).save(state,{'champion':active,'best':best})
         self.original=(self.old/'champion.zip').read_bytes()
 
+    def test_dec15_repeated_rail_exits_recover_without_promotion(self):
+        state,folder=Store(self.run).load()
+        state['progression'].update(code_hash=runner.GAME_REVIEW_SOURCE,speed_levels={'4':0},
+                                    learning_rate=1e-5,mechanical_failures=0,stale_blocks=11)
+        Store(self.run).save(state,{key:PPO.load(folder/(key+'.zip'),device='cpu')
+                                    for key in ('champion','best')})
+        # Both checkpoints fail the rail requirement. Restoring the 29/32
+        # model still leaves three major exits. Never promote on percentage.
+        outcomes=[score(table_exit=4),score(wins=29,table_exit=3)]+[score(table_exit=4)]*3
+        with patch.object(runner,'evaluate',side_effect=outcomes) as ev, \
+             patch.object(PPO,'learn',side_effect=[None,None,None,rules.StopRequested()]) as learn:
+            runner.run_training(self.run)
+        self.assertEqual(learn.call_count,4)
+        self.assertEqual(ev.call_count,5)
+        state,folder=Store(self.run).load()
+        p=state['progression']
+        self.assertEqual(p['stage'],4)
+        self.assertEqual(p['speed_levels']['4'],0)
+        self.assertEqual(p['confirmations'],0)
+        self.assertEqual(p['recovery_cycle'],1)
+        self.assertEqual(p['learning_rate'],3e-5)
+        self.assertEqual(p['recovery_strategy'],'careful recovery')
+        self.assertEqual(p['best']['failure_counts'],{'table_exit':3})
+        self.assertEqual(p['gate_report']['failure_counts'],{'table_exit':4})
+        self.assertEqual(p['gate_report']['mechanical_counts'],dict(major=4,max_major=0,total=4,max_total=3))
+        self.assertEqual(p['rail_controller_version'],1)
+        self.assertFalse(p['gate_report']['passed'])
+        self.assertEqual(PPO.load(folder/'champion.zip',device='cpu').num_timesteps,777)
+        self.assertEqual(next(self.run.glob('before-recovery-update-*/champion.zip')).read_bytes(),self.original)
+
     def test_prior_best_rechecked_and_audited_before_learning(self):
         calls=[]
         def evaluate(model,settings,stage,n,seed,*a,**kwargs):

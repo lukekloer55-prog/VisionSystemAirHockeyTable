@@ -10,10 +10,11 @@ from progression import STAGES,VERSION,validate_config,curriculum,gates,quality,
 from skills_controls import atomic_json
 
 from progression import (StopRequested, classify_failure, gate_report, mechanical_checks,
-                         better_candidate)
+                         better_candidate, needs_mechanical_recovery, improves_mechanical_blocker)
 
 # Prior release with the same 13 drills, observation schema and physics.
 REVIEWED_SOURCE='5cdf586d993ef2d6273aa2ab5bab64c88f89b104720e59d1f2cb5bf48c0b2864'
+GAME_REVIEW_SOURCE='d87202c76340d0230ac8966b74034dc2dd7153fd658c542108efe615d2a5e487'
 ROLLBACK_FIX_SOURCE='590160197ee5c46a0164e1c03d170522510d5e4c08df57bf797bbdc0e4507028'
 RECOVERY_V1_SOURCE='968bb6825b020aba270e375791d52bf779a25fd90801c396746d2b28482463be'
 AUDITED_SOURCE='e5f4cdbbc53e1204e29f8366211a404ef37bfeee11a5422ac8777867586b0ffc'
@@ -40,7 +41,7 @@ def validate_resume(state, geometry, schema, code_hash, versions):
     if state['geometry']!=geometry or state['schema']!=schema or p['runtime']!=versions:
         raise ValueError('Runtime, geometry or observation schema changed; progression cannot resume safely.')
     if p['code_hash']==code_hash:return False
-    if p['code_hash'] in (REVIEWED_SOURCE,ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,ALL_SKILL_SOURCE,TRACKING_SOURCE,FRONT_REACH_SOURCE,PUCK_CLEARANCE_SOURCE,CURVED_ROUTE_SOURCE,NEAR_EDGE_SOURCE,*KNOWN_LF_SOURCES):return True
+    if p['code_hash'] in (GAME_REVIEW_SOURCE,REVIEWED_SOURCE,ROLLBACK_FIX_SOURCE,RECOVERY_V1_SOURCE,AUDITED_SOURCE,CONTINUOUS_SOURCE,TEACHING_SOURCE,ALL_SKILL_SOURCE,TRACKING_SOURCE,FRONT_REACH_SOURCE,PUCK_CLEARANCE_SOURCE,CURVED_ROUTE_SOURCE,NEAR_EDGE_SOURCE,*KNOWN_LF_SOURCES):return True
     raise ValueError('Unrecognized code change. Keep this run and restore its software or import into a new manual run.')
 
 def preserve_upgrade_snapshot(run,folder):
@@ -156,7 +157,7 @@ def evaluate(policy,settings,stage,episodes,seed,stop,progress=lambda **kw:None,
                 failed+=1
                 example=classify_failure(env,info,seed+n)
                 failure_counts[example['reason']]+=1
-                if failure_counts[example['reason']]<=3:failure_examples.append(example)
+                if failure_counts[example['reason']]<=8:failure_examples.append(example)
             outcomes[info.get('outcome','unknown')]+=1;crossings.append(cross)
             if env.mode=='movement':
                 closest_distances.append(closest);final_distances.append(float(np.linalg.norm(env.paddle(0)[0]-env.target)))
@@ -354,11 +355,14 @@ def run_training(run, config=None, respect_stop=False):
                     backup=preserve_upgrade_snapshot(run,folder)
                     previous_hash=p['code_hash']
                     p['code_hash']=fingerprint()
-                    if previous_hash!=REVIEWED_SOURCE and p.get('stage',0)>=12 and (run.with_name(run.name+'-selfplay')/'CURRENT.json').exists():
+                    if previous_hash not in (GAME_REVIEW_SOURCE,REVIEWED_SOURCE) and p.get('stage',0)>=12 and (run.with_name(run.name+'-selfplay')/'CURRENT.json').exists():
                         p['selfplay_suffix']='-selfplay-v2';p['previous_selfplay_run']=run.name+'-selfplay'
                     if p['stage']<len(STAGES) and STAGES[p['stage']][2]=='game':
                         p.update(review_pending=True,confirmations=0,regression_streak=0,readiness_pending=None,promotion_pending=None,
-                                 retention=[],rehearsal=None,last=None)
+                                 retention=[],rehearsal=None,last=None,mechanical_failures=0,stage_blocks=0,stale_blocks=0)
+                        # Allow fresh demonstrations with the new controller.
+                        # Recheck saved policies before the next PPO block.
+                        p['demonstration_keys']=[]
                     event('progression_update',backup=backup.name,previous_hash=previous_hash)
                 models={f.stem:PPO.load(f,device='cpu') for f in folder.glob('*.zip')}
             else:
@@ -377,6 +381,7 @@ def run_training(run, config=None, respect_stop=False):
             p.setdefault('learning_rate',3e-4);p.setdefault('rollback_count',0);p.setdefault('regression_streak',0)
             p.setdefault('entropy_coefficient',0.);p.setdefault('recovery_cycle',0)
             p['continuous']=config['continuous']
+            p['rail_controller_version']=1
             p.setdefault('speed_levels',{});p.setdefault('demonstration_keys',[])
             p['speed_target_m_s']=config['max_paddle_speed'];p['speed_target_accel_m_s2']=config['max_paddle_acceleration']
             # Explicit resume authorizes another bounded attempt, not weaker gates.
@@ -396,8 +401,7 @@ def run_training(run, config=None, respect_stop=False):
                     p['demonstration_keys']=[]
                     p['measurement_version']=9;p['confirmations']=0;p['trial']=None;models.pop('rollback',None);save()
                 if p.get('review_pending'):
-                    # Old aggregate arm_failure rates cannot identify small rail exits.
-                    # Repeat the reference cases before any further PPO update.
+                    # Never compare scores from different command controllers.
                     p.update(phase='evaluation',reason='Checking saved policies for rail, linkage and physics failures')
                     publish(True)
                     def recheck(which):
@@ -406,7 +410,7 @@ def run_training(run, config=None, respect_stop=False):
                     measured=recheck('champion')
                     best=recheck('best') if 'best' in models else None
                     selected='champion'
-                    if best and not gates(index,best) and better_candidate(index,best,measured,margin=0.):
+                    if best and better_candidate(index,best,measured,margin=0.):
                         from movement_demonstrations import clone_policy
                         models['champion']=clone_policy(models['best'])
                         p['weights']=p['best_weights'].copy()
@@ -415,10 +419,16 @@ def run_training(run, config=None, respect_stop=False):
                         from movement_demonstrations import clone_policy
                         models['best']=clone_policy(models['champion'])
                         best=measured;p['best_weights']=p['weights'].copy()
-                    if p.get('trial') and 'rollback' in models and selected=='champion':
-                        p['trial']['baseline']=recheck('rollback')
-                    else:
-                        p['trial']=None;models.pop('rollback',None)
+                    if p.get('trial') and 'rollback' in models:
+                        baseline=recheck('rollback')
+                        if better_candidate(index,baseline,measured,margin=0.):
+                            from movement_demonstrations import clone_policy
+                            models['champion']=models['rollback']
+                            p['weights']=p['trial']['weights'].copy()
+                            measured=best=baseline;selected='rollback'
+                            models['best']=clone_policy(models['champion'])
+                            p['best_weights']=p['weights'].copy()
+                    p['trial']=None;models.pop('rollback',None)
                     p.update(review_pending=False,last=measured,best=best)
                     report_gate(index,measured,'evaluation','Saved policy rechecked on the reference episodes.')
                     event('saved_policy_rechecked',selected=selected,result=measured)
@@ -444,7 +454,8 @@ def run_training(run, config=None, respect_stop=False):
                             archive=archive,rehearsal=load_rehearsal(archive.parent,exclude=archive))
                     finally:teacher_env.close()
                     measured=compact(assess(candidate,settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw)))
-                    accepted=(report['samples']>0 and all(c['passed'] for c in mechanical_checks(index,measured))
+                    accepted=(report['samples']>0 and (all(c['passed'] for c in mechanical_checks(index,measured))
+                              or improves_mechanical_blocker(index,baseline,measured))
                               and measured['guard_fraction']<=.25 and better_candidate(index,measured,baseline))
                     retention=[]
                     if accepted:
@@ -530,7 +541,7 @@ def run_training(run, config=None, respect_stop=False):
                 if stopping():raise StopRequested()
                 result=assess(policy,settings,index,config['eval_episodes'],8000000+index*10000,stopping,lambda **kw:publish(**kw))
                 metric=compact(result);old=p['best'];p['last']=metric;p['rehearsal']=None
-                p['mechanical_failures']=p['mechanical_failures']+1 if metric['failure_rate']>.20 or metric['guard_fraction']>.5 else 0
+                p['mechanical_failures']=p['mechanical_failures']+1 if needs_mechanical_recovery(index,metric) else 0
                 # Trial changes are evaluated against the policy that preceded them.
                 trial=p['trial']
                 if trial and regressed(trial['baseline'],metric):
